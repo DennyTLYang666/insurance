@@ -1,0 +1,280 @@
+/* 排程（概念圖 L）：同一份待辦，四種看法（看板／日曆／區域／清單）；也是人頁的「時間軸與提醒」。
+ * 兩種來源：
+ *  1. 手動排程（存在資料檔的 tasks）：掛在人或保單上，有種類、到期日、狀態、備註。
+ *  2. 自動提醒（只推算、不存）：生日、加歲、繳費。加歲日＝生日後滿 6 個月的隔天；繳費日＝保險始期＋繳別期距（沿用舊版規則）。
+ *     實際以公司通知與各商品條款為準；可按「轉成待辦」存成手動排程。 */
+const SD = {
+  parse(s) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; },
+  iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); },
+  addMonths(d, n) { const r = new Date(d.getFullYear(), d.getMonth() + n, 1), last = new Date(r.getFullYear(), r.getMonth() + 1, 0).getDate(); r.setDate(Math.min(d.getDate(), last)); return r; },
+  addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); },
+  days(a, b) { return Math.round((b - a) / 86400000); },
+  period(mode) { const s = mode || '年繳'; return /躉|一次/.test(s) ? null : /半年/.test(s) ? 6 : /季/.test(s) ? 3 : /月/.test(s) ? 1 : 12; },
+};
+const TASK_KINDS = ['拜訪', '追蹤', '契變提示', '轉介跟進', '自訂'], AUTO_KINDS = ['生日', '加歲', '繳費'], TSTATUS = ['待辦', '進行中', '完成'];
+const STOPPED = /(失效|停效|終止|解約|退保|減額繳清|繳費期滿)/;
+
+Object.assign(App, {
+  sc: { view: 'board', days: 30, kinds: new Set([...TASK_KINDS, ...AUTO_KINDS]), q: '', month: '', day: '', msg: '' },
+  today() { return Store.now().slice(0, 10); },
+  personOf(on) { if (!on) return ''; if (on.type === 'policy') { const p = Store.data.policies[on.id]; return p ? p.holder : ''; } return on.id; },
+  onLabel(on) { if (on.type === 'policy') { const p = Store.data.policies[on.id]; return p ? `保單 ${on.id}（${this.nm(p.holder)}）` : `保單 ${on.id}`; } return this.nm(on.id); },
+  when(date) { const d = SD.days(SD.parse(this.today()), SD.parse(date)); return d < 0 ? `逾期 ${-d} 天` : d === 0 ? '今天' : `${d} 天後`; },
+
+  /* ---------- 資料：手動排程＋自動提醒 ---------- */
+  taskItem(t) { return { key: 'T' + t.id, kind: t.kind, date: t.due, title: t.title, on: t.on, task: t, status: t.status || '待辦', note: t.note || '' }; },
+  taskItems() { return Object.values(Store.data.tasks || {}).map(t => this.taskItem(t)); },
+
+  /* 自動提醒：pids／nos 有給就只算這些人、這些保單（人頁時間軸用）；沒給＝全部客戶（要保人） */
+  autoEvents(from, to, kinds, pids = null, nos = null) {
+    const D = Store.data, ix = Store.idx, out = [], f = SD.parse(from), t = SD.parse(to), ids = pids || Object.keys(ix.roles);
+    for (const id of ids) {
+      const p = D.persons[id], r = ix.roles[id], b = p && SD.parse(p.birth);
+      if (!b) continue;
+      if (kinds.has('生日') && (pids || (r && r.holder.length))) {
+        for (let y = f.getFullYear(); y <= t.getFullYear(); y++) {
+          const d = new Date(y, b.getMonth(), b.getDate());
+          if (d >= f && d <= t) out.push({ key: `生日-${id}-${SD.iso(d)}`, kind: '生日', date: SD.iso(d), title: `生日 ${p.name}`, on: { type: 'person', id }, auto: true });
+        }
+      }
+      if (kinds.has('加歲') && r && r.insured.length) {
+        for (let y = f.getFullYear() - 1; y <= t.getFullYear(); y++) {
+          const d = SD.addDays(SD.addMonths(new Date(y, b.getMonth(), b.getDate()), 6), 1), n = y - b.getFullYear();
+          if (d >= f && d <= t) out.push({ key: `加歲-${id}-${SD.iso(d)}`, kind: '加歲', date: SD.iso(d), title: `加歲 ${p.name}（保險年齡 ${n}→${n + 1}）`, on: { type: 'person', id }, auto: true });
+        }
+      }
+    }
+    if (kinds.has('繳費')) {
+      for (const p of (nos ? nos.map(n => D.policies[n]).filter(Boolean) : Object.values(D.policies))) {
+        const s = SD.parse(p.start), per = SD.period(p.payMode);
+        if (!s || !per || STOPPED.test(p.status || '')) continue;
+        let k = Math.max(1, Math.floor(((f.getFullYear() - s.getFullYear()) * 12 + f.getMonth() - s.getMonth()) / per));
+        for (let d = SD.addMonths(s, k * per); d <= t; d = SD.addMonths(s, ++k * per)) {
+          if (d >= f) out.push({ key: `繳費-${p.no}-${SD.iso(d)}`, kind: '繳費', date: SD.iso(d), title: `繳費 ${this.nm(p.holder)}／${p.no}`, on: { type: 'policy', id: p.no }, auto: true });
+        }
+      }
+    }
+    return out;
+  },
+  /* 已轉成待辦的自動提醒不再列出（待辦的 from 記著來源 key；刪掉待辦後自動提醒會再出現） */
+  autos(from, to, kinds, pids = null, nos = null) {
+    const D = Store.data, cv = new Set(Object.values(D.tasks || {}).map(t => t.from).filter(Boolean));
+    const raw = this.autoEvents(from, to, kinds, pids, nos).filter(it => !cv.has(it.key)), out = [], grp = new Map();
+    // 同一天、同一位要保人有多張保單要繳費 → 收成一筆（「繳費 王小明（3 張：…）」），不要一張一筆
+    raw.forEach(it => { const o = it.kind === '繳費' && D.policies[it.on.id]; if (!o) { out.push(it); return; } const k = o.holder + '\n' + it.date; (grp.get(k) || grp.set(k, []).get(k)).push(it); });
+    grp.forEach((arr, k) => {
+      if (arr.length === 1) { out.push(arr[0]); return; }
+      const [h, date] = k.split('\n'), key = `繳費-${h}-${date}`; if (cv.has(key)) return;
+      const nos = arr.map(x => x.on.id);
+      out.push({ key, kind: '繳費', date, title: `繳費 ${this.nm(h)}（${nos.length} 張：${nos.join('、')}）`, on: { type: 'person', id: h }, auto: true, nos });
+    });
+    return out;
+  },
+  pass(it) {
+    const S = this.sc, q = S.q.trim().toLowerCase();
+    if (!S.kinds.has(it.kind)) return false;
+    const g = this.gfCompute();   // 最上方的全域篩選：對象（保單看要保人）要在範圍內
+    if (g.active) {
+      if (g.P && !g.P.has(this.personOf(it.on))) return false;
+      if (g.L && it.on && it.on.type === 'policy' && !g.L.has(it.on.id)) return false;
+      if (g.L && it.nos && !it.nos.some(n => g.L.has(n))) return false;
+    }
+    return true && (!q || (it.title + ' ' + this.onLabel(it.on) + ' ' + (it.note || '')).toLowerCase().includes(q));
+  },
+  badge() {
+    const b = document.querySelector('#nav [data-tab=schedule]'); if (!b) return;
+    const lim = SD.iso(SD.addDays(SD.parse(this.today()), 7));
+    const n = Store.data ? Object.values(Store.data.tasks || {}).filter(t => t.status !== '完成' && t.due <= lim).length : 0;
+    b.textContent = '排程' + (n ? ` (${n})` : '');
+  },
+
+  /* ---------- 共用元件 ---------- */
+  rowActions(it) {
+    return it.auto ? `<button class="ghost sm" data-conv="${E(it.key)}">轉成待辦</button>`
+      : `<button class="ghost sm" data-mv="${E(it.task.id)}:-1" title="往前一個狀態">◀</button><button class="ghost sm" data-mv="${E(it.task.id)}:1" title="往後一個狀態">▶</button><button class="ghost sm" data-tdel="${E(it.task.id)}">刪除</button>`;
+  },
+  bindItems(root, map) {
+    root.querySelectorAll('[data-mv]').forEach(b => b.onclick = e => {
+      e.stopPropagation(); const [id, d] = b.dataset.mv.split(':'), t = Store.data.tasks[id], i = TSTATUS.indexOf(t.status || '待辦') + +d;
+      if (i >= 0 && i < TSTATUS.length) Store.set('tasks', id, 'status', TSTATUS[i]);
+    });
+    root.querySelectorAll('[data-tdel]').forEach(b => b.onclick = e => { e.stopPropagation(); Store.removeTask(b.dataset.tdel); });
+    root.querySelectorAll('[data-conv]').forEach(b => b.onclick = e => {
+      e.stopPropagation(); const it = map.get(b.dataset.conv); if (it) Store.addTask({ kind: '追蹤', title: it.title, on: it.on, due: it.date, note: '由自動提醒轉成', from: it.key });
+    });
+    root.querySelectorAll('[data-open]').forEach(a => a.onclick = e => { e.preventDefault(); const id = this.personOf(JSON.parse(a.dataset.open)); if (id) { this.sel = id; this.lens = 'overview'; this.show('people'); } });
+  },
+  onLink(on) { return `<a href="#" data-open='${E(JSON.stringify(on))}'>${E(this.onLabel(on))}</a>`; },
+
+  /* ---------- 排程頁 ---------- */
+  schedule() {
+    if (this.need()) return;
+    const S = this.sc; if (!S.month) S.month = this.today().slice(0, 7);
+    $('#main').innerHTML = `<div class="bar"><span class="seg">${[['board', '看板'], ['cal', '日曆'], ['area', '區域'], ['map', '地圖'], ['list', '清單']].map(([k, n]) => `<button class="${S.view === k ? '' : 'ghost'}" data-sv="${k}">${n}</button>`).join('')}</span>
+        <span class="small muted">範圍</span><select id="sdays">${[7, 14, 30, 60, 90, 180].map(d => `<option value="${d}"${S.days === d ? ' selected' : ''}>${d} 天內</option>`).join('')}</select>
+        <input id="sq" type="search" placeholder="搜尋 內容／對象／備註" value="${E(S.q)}">
+        <details class="kinds"><summary>種類（${S.kinds.size}/${TASK_KINDS.length + AUTO_KINDS.length}）</summary><div class="pop">${[...TASK_KINDS, ...AUTO_KINDS].map(k => `<label class="chk"><input type="checkbox" data-sk="${k}"${S.kinds.has(k) ? ' checked' : ''}>${k}${AUTO_KINDS.includes(k) ? '<span class="muted">（自動）</span>' : ''}</label>`).join('')}</div></details>
+        <span class="grow"></span><label class="chk small"><input type="checkbox" id="smask" checked>行事曆不含姓名</label><button class="ghost sm" id="sics" title="下載 .ics，匯入手機／電腦行事曆（會提前一天提醒）">匯出行事曆（.ics）</button></div>
+      
+      <div id="sbody"></div>
+      <button class="fab" id="fab" title="新增排程">＋</button><div class="fabpanel" id="fabpanel" hidden><b class="small">新增排程</b><div id="sadd"></div></div>`;
+    this.fabWire();
+    $('#main').querySelectorAll('[data-sv]').forEach(b => b.onclick = () => { S.view = b.dataset.sv; this.schedule(); });
+    $('#sdays').onchange = e => { S.days = +e.target.value; this.scBody(); };
+    $('#sq').oninput = e => { S.q = e.target.value; this.scBody(); };
+    $('#main').querySelectorAll('[data-sk]').forEach(c => c.onchange = () => { if (c.checked) S.kinds.add(c.dataset.sk); else S.kinds.delete(c.dataset.sk); $('.kinds summary').textContent = `種類（${S.kinds.size}/${TASK_KINDS.length + AUTO_KINDS.length}）`; this.scBody(); });
+    $('#sics').onclick = () => this.scIcs($('#smask').checked);
+    this.scAdd(); this.scBody();
+  },
+  scAdd() {
+    const S = this.sc;
+    $('#sadd').innerHTML = `<div class="bar small"><select id="nk">${TASK_KINDS.map(k => `<option>${k}</option>`).join('')}</select>
+      <input id="nt" placeholder="標題（例如：送建議書）" size="22"><input id="nw" placeholder="掛在：姓名／身分證／保單號碼" size="24"><input id="nd" type="date" value="${E(S.day || '')}"><input id="nn" placeholder="備註（選填）" size="16"><button id="nadd">新增</button></div>
+      <div id="nmsg" class="small warnc">${E(S.msg)}</div>`;
+    $('#nadd').onclick = () => {
+      const D = Store.data, title = $('#nt').value.trim(), txt = $('#nw').value.trim(), due = $('#nd').value, say = t => { S.msg = t; $('#nmsg').textContent = t; };
+      if (!title) return say('請填標題'); if (!due) return say('請選到期日');
+      let on; if (D.policies[txt]) on = { type: 'policy', id: txt }; else { const f = this.findPerson(txt); if (f.id) on = { type: 'person', id: f.id }; else return say(f.many ? '同名有多人，請輸入身分證或「姓名（ID）」' : '找不到掛的對象（姓名、身分證或保單號碼）'); }
+      S.msg = ''; Store.addTask({ kind: $('#nk').value, title, on, due, note: $('#nn').value.trim() });
+    };
+  },
+  scBody() {
+    const S = this.sc, box = $('#sbody'), today = this.today(), map = new Map();
+    const end = SD.iso(SD.addDays(SD.parse(today), S.days));
+    const tasks = this.taskItems().filter(it => this.pass(it));
+    let autos = [];
+    if (S.view === 'cal') {
+      const [y, m] = S.month.split('-').map(Number), first = SD.iso(new Date(y, m - 1, 1)), last = SD.iso(new Date(y, m, 0));
+      autos = this.autos(first, last, new Set(AUTO_KINDS.filter(k => S.kinds.has(k)))).filter(it => this.pass(it));
+      return this.scCal(box, tasks.filter(t => t.date >= first && t.date <= last), autos, first, last, map);
+    }
+    autos = this.autos(today, end, new Set(AUTO_KINDS.filter(k => S.kinds.has(k)))).filter(it => this.pass(it));
+    const keep = tasks.filter(it => it.status !== '完成' || it.date >= SD.iso(SD.addDays(SD.parse(today), -30)));
+    [...keep, ...autos].forEach(it => map.set(it.key, it));
+    if (S.view === 'board') this.scBoard(box, keep, autos);
+    else if (S.view === 'area') this.scArea(box, keep.filter(it => it.status !== '完成'), autos);
+    else if (S.view === 'map') this.scMap(box, keep.filter(it => it.status !== '完成'), autos, map);
+    else this.scList(box, keep, autos);
+    this.bindItems(box, map);
+  },
+
+  scCard(it) {
+    const od = !it.auto && it.status !== '完成' && it.date < this.today();
+    return `<div class="kcard${od ? ' od' : ''}${it.auto ? ' auto' : ''}"><div class="small muted"><span class="tag">${E(it.kind)}</span> ${E(it.date)}（${E(this.when(it.date))}）</div>
+      <div><b>${E(it.title)}</b></div><div class="small">${this.onLink(it.on)}</div>${it.note ? `<div class="small muted">${E(it.note)}</div>` : ''}<div class="kact">${this.rowActions(it)}</div></div>`;
+  },
+  scBoard(box, tasks, autos) {
+    const cols = TSTATUS.map(s => [s, tasks.filter(t => t.status === s).sort((a, b) => a.date.localeCompare(b.date))]);
+    const au = autos.sort((a, b) => a.date.localeCompare(b.date));
+    box.innerHTML = `<div class="kb">${cols.map(([s, xs]) => `<div class="kcol"><div class="sectitle">${s}（${xs.length}）</div>${xs.map(it => this.scCard(it)).join('') || '<p class="muted small">無</p>'}</div>`).join('')}
+      <div class="kcol"><div class="sectitle">自動提醒（${au.length}）</div>${au.slice(0, 40).map(it => this.scCard(it)).join('') || '<p class="muted small">這段期間沒有</p>'}${au.length > 40 ? `<p class="muted small">還有 ${au.length - 40} 筆，請縮小範圍或改用清單</p>` : ''}</div></div>
+      <p class="muted small">卡片上的 ◀ ▶ 可改狀態；自動提醒由資料推算，實際以公司通知與條款為準。</p>`;
+  },
+  scList(box, tasks, autos) {
+    const all = [...tasks, ...autos].sort((a, b) => a.date.localeCompare(b.date)), CAP = 300;
+    box.innerHTML = `<div class="tablewrap"><table><thead><tr><th>日期</th><th>種類</th><th>內容</th><th>對象</th><th>狀態</th><th></th></tr></thead><tbody>${
+      all.slice(0, CAP).map(it => `<tr${!it.auto && it.status !== '完成' && it.date < this.today() ? ' class="flag"' : ''}><td>${E(it.date)} <span class="muted small">${E(this.when(it.date))}</span></td><td><span class="tag">${E(it.kind)}</span></td>
+        <td>${E(it.title)}${it.note ? ` <span class="muted small">${E(it.note)}</span>` : ''}</td><td>${this.onLink(it.on)}</td><td>${it.auto ? '<span class="muted small">自動</span>' : E(it.status)}</td><td class="nowrap">${this.rowActions(it)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">沒有項目</td></tr>'}</tbody></table></div>${all.length > CAP ? `<p class="muted small">只顯示前 ${CAP} 筆，共 ${all.length} 筆</p>` : ''}`;
+  },
+  scArea(box, tasks, autos) {
+    const D = Store.data, G = {};
+    const place = it => { const p = D.persons[this.personOf(it.on)], a = p && (p.addrs || [])[0], m = a && /^(.{2,3}[市縣])(.{1,3}?[區鄉鎮市])/.exec(a); return m ? [m[1], m[2]] : ['未填地址', '']; };
+    [...tasks, ...autos].forEach(it => { const [c, d] = place(it); ((G[c] || (G[c] = {}))[d] || (G[c][d] = [])).push(it); });
+    const cities = Object.keys(G).sort((a, b) => (a === '未填地址') - (b === '未填地址') || a.localeCompare(b, 'zh-Hant'));
+    box.innerHTML = cities.map(c => `<details open class="card"><summary><b>${E(c)}</b> <span class="muted small">${Object.values(G[c]).reduce((n, x) => n + x.length, 0)} 筆</span></summary>${
+      Object.keys(G[c]).sort((a, b) => a.localeCompare(b, 'zh-Hant')).map(d => `<div class="sectitle" style="margin-top:8px">${E(d || '（無區別）')}（${G[c][d].length}）</div><div class="kgrid">${G[c][d].sort((a, b) => a.date.localeCompare(b.date)).map(it => this.scCard(it)).join('')}</div>`).join('')}</details>`).join('')
+      || '<p class="empty">這段期間沒有項目</p>';
+    box.insertAdjacentHTML('beforeend', '<p class="muted small">依「對象的第一個地址」分組（保單看要保人）；完成的不列入。</p>');
+  },
+  /* 地圖：排程的對象（保單看要保人）依地址合成地點；沒有座標的放在所在行政區的中心點（圓形氣泡＝約略位置）。點標記列出那個地點的排程。 */
+  scMap(box, tasks, autos, map) {
+    const S = this.sc, D = Store.data, by = new Map();
+    [...tasks, ...autos].forEach(it => { const id = this.personOf(it.on), p = D.persons[id]; if (p) (by.get(id) || by.set(id, []).get(id)).push(it); });
+    const ents = [...by.entries()].map(([id, a]) => ({ id, p: D.persons[id], ids: [id], name: D.persons[id].name, w: a.length, items: a, link: 'p:' + id }));
+    const R = this.siteGroup(ents, S.mapAp !== false), total = [...by.values()].reduce((n, a) => n + a.length, 0), lost = R.noloc.reduce((n, e) => n + (e.w || 1), 0);
+    const sel = S.mapSel && R.sites.find(s => s.key === S.mapSel) ? S.mapSel : '', site = sel && R.sites.find(s => s.key === sel), shown = site ? site.entries.flatMap(e => e.items) : [];
+    shown.forEach(it => map.set(it.key, it));
+    const nEx = R.sites.filter(s => s.level === 'exact').length;
+    box.innerHTML = `<div class="bar small"><span class="muted">${R.sites.length} 個地點（精準 ${nEx}、約略 ${R.sites.length - nEx}）；共 ${total - lost} 筆可定位，${lost} 筆無法定位（沒填地址）</span><span class="grow"></span>${this.tileSel()}<label class="chk" title="沒有座標的，用所在行政區的中心點表示"><input type="checkbox" id="sma"${S.mapAp !== false ? ' checked' : ''}>約略位置（以區）</label><label class="chk"><input type="checkbox" id="smh"${S.mapHeat ? ' checked' : ''}>熱力（依筆數）</label></div>
+      ${R.sites.length ? `<div id="scmapm" class="gm" style="height:420px"></div>${this.tileNote()}` : '<p class="empty">這段期間的排程對象都沒有可定位的地址。座標可在「地點」頁點一下標位置、人頁手動填，或用 tools/geocode.py 補（客戶地址會送第三方，須法遵確認）。</p>'}
+      ${site ? `<div class="sectitle" style="margin-top:8px">${E(site.entries.slice(0, 4).map(e => e.name).join('、'))}${site.n > 4 ? ' 等' : ''}（${shown.length} 筆）<button class="ghost sm" id="smx">取消選取</button></div><div class="kgrid">${shown.sort((a, b) => a.date.localeCompare(b.date)).map(it => this.scCard(it)).join('')}</div>` : ''}`;
+    if (R.sites.length) {
+      const pts = R.sites.map(x => ({ lat: x.lat, lng: x.lng })), m = this.gmake($('#scmapm'), { onMarker: id => { S.mapSel = id; S.mapV = { c: m.c, z: m.z }; this.scBody(); }, onFit: () => m.fit(pts) }, 'sc');
+      m.setMarkers(R.sites.map(x => { const ex = x.level === 'exact', w = x.entries.reduce((n, e) => n + (e.w || 1), 0); return { id: x.key, lat: x.lat, lng: x.lng, w, n: w, r: ex ? 34 : x.level === 'dist' ? 64 : 96, bubble: ex ? 0 : w, label: (!ex || w > 1) ? String(w) : '', title: `${x.entries.slice(0, 5).map(e => e.name).join('、')}${x.n > 5 ? '…' : ''}（${w} 筆）${ex ? '' : '｜約略位置：' + x.key.slice(2)}` }; }));
+      m.setHeat(!!S.mapHeat); m.setSelected(sel ? [sel] : []); if (S.mapV) { m.setView(S.mapV.c.lat, S.mapV.c.lng, S.mapV.z); S.mapV = null; } else m.fit(pts);
+      this.tileBind(box);
+    }
+    const keepV = () => { const gm = this._gms.find(x => x.tag === 'sc'); if (gm) S.mapV = { c: gm.c, z: gm.z }; };
+    $('#smh').onchange = e => { S.mapHeat = e.target.checked; keepV(); this.scBody(); };
+    $('#sma').onchange = e => { S.mapAp = e.target.checked; this.scBody(); };
+    const x = $('#smx'); if (x) x.onclick = () => { S.mapSel = ''; this.scBody(); };
+  },
+  scCal(box, tasks, autos, first, last, map) {
+    const S = this.sc, [y, m] = S.month.split('-').map(Number), all = [...tasks, ...autos], by = {};
+    all.forEach(it => { map.set(it.key, it); (by[it.date] || (by[it.date] = [])).push(it); });
+    const lead = new Date(y, m - 1, 1).getDay(), n = new Date(y, m, 0).getDate(), cells = [];
+    for (let i = 0; i < lead; i++) cells.push('<div class="cday off"></div>');
+    for (let d = 1; d <= n; d++) {
+      const iso = SD.iso(new Date(y, m - 1, d)), xs = by[iso] || [];
+      cells.push(`<div class="cday${iso === this.today() ? ' today' : ''}${iso === S.day ? ' sel' : ''}" data-day="${iso}"><div class="dn">${d}</div>${xs.slice(0, 3).map(it => `<div class="citem${it.auto ? ' auto' : ''}">${E(it.title)}</div>`).join('')}${xs.length > 3 ? `<div class="muted small">+${xs.length - 3}</div>` : ''}</div>`);
+    }
+    const sel = S.day && by[S.day] ? by[S.day] : [];
+    box.innerHTML = `<div class="bar"><button class="ghost sm" id="cprev">◀</button><b>${y} 年 ${m} 月</b><button class="ghost sm" id="cnext">▶</button><button class="ghost sm" id="ctoday">本月</button><span class="muted small">點日期可看當天、並預填新增排程的日期</span></div>
+      <div class="cal">${['日', '一', '二', '三', '四', '五', '六'].map(w => `<div class="cw">${w}</div>`).join('')}${cells.join('')}</div>
+      ${S.day ? `<div class="sectitle" style="margin-top:12px">${E(S.day)}（${sel.length} 筆）</div><div class="kgrid">${sel.map(it => this.scCard(it)).join('') || '<p class="muted small">這天沒有項目</p>'}</div>` : ''}`;
+    const go = dm => { const d = new Date(y, m - 1 + dm, 1); S.month = SD.iso(d).slice(0, 7); S.day = ''; this.scBody(); };
+    $('#cprev').onclick = () => go(-1); $('#cnext').onclick = () => go(1);
+    $('#ctoday').onclick = () => { S.month = this.today().slice(0, 7); S.day = ''; this.scBody(); };
+    box.querySelectorAll('[data-day]').forEach(c => c.onclick = () => { S.day = c.dataset.day; this.scBody(); const nd = $('#nd'); if (nd) nd.value = S.day; });
+    this.bindItems(box, map);
+  },
+
+  /* 匯出 .ics：目前篩選下、未完成的排程＋範圍內的自動提醒。行事曆常同步到雲端（海外服務），預設不寫姓名，只寫種類與日期。 */
+  scIcs(mask) {
+    const S = this.sc, today = this.today(), end = SD.iso(SD.addDays(SD.parse(today), S.days));
+    const items = [...this.taskItems().filter(it => this.pass(it) && it.status !== '完成'),
+      ...this.autos(today, end, new Set(AUTO_KINDS.filter(k => S.kinds.has(k)))).filter(it => this.pass(it))];
+    const esc = t => String(t || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+    const ymd = d => d.replace(/-/g, ''), nxt = d => ymd(SD.iso(SD.addDays(SD.parse(d), 1))), stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//crm//ZH-TW', 'CALSCALE:GREGORIAN'];
+    items.forEach(it => {
+      const title = mask ? `${it.kind}提醒（見客戶管理）` : it.title;
+      lines.push('BEGIN:VEVENT', `UID:${esc(it.key)}@crm.local`, 'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + ymd(it.date), 'DTEND;VALUE=DATE:' + nxt(it.date),
+        'SUMMARY:' + esc(title), ...(mask ? [] : ['DESCRIPTION:' + esc(it.note)]), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(title), 'TRIGGER:-P1D', 'END:VALARM', 'END:VEVENT');
+    });
+    lines.push('END:VCALENDAR');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/calendar;charset=utf-8' }));
+    a.download = `排程_${today}.ics`; a.click();
+    S.msg = `已匯出 ${items.length} 筆${mask ? '（不含姓名）' : '（含姓名；行事曆若同步到雲端，請先確認公司規定）'}`; $('#nmsg').textContent = S.msg;
+    return items.length;
+  },
+
+  /* ---------- 人頁：時間軸與提醒 ---------- */
+  pTimeline(body, p) {
+    const D = Store.data, inv = this.involved(p.id), nos = new Set(inv.all), today = this.today(), to = SD.iso(SD.addMonths(SD.parse(today), 12)), map = new Map();
+    const tasks = this.taskItems().filter(it => (it.on.type === 'person' && it.on.id === p.id) || (it.on.type === 'policy' && nos.has(it.on.id)));
+    const autos = this.autos(today, to, new Set(AUTO_KINDS), [p.id], inv.holder);
+    const all = [...tasks, ...autos].sort((a, b) => a.date.localeCompare(b.date));
+    all.forEach(it => map.set(it.key, it));
+    const tlv = this.tlv || 'list', row = it => `<tr${!it.auto && it.status !== '完成' && it.date < today ? ' class="flag"' : ''}><td>${E(it.date)} <span class="muted small">${E(this.when(it.date))}</span></td><td><span class="tag">${E(it.kind)}</span></td><td>${E(it.title)}${it.note ? ` <span class="muted small">${E(it.note)}</span>` : ''}</td>
+          <td class="small">${E(this.onLabel(it.on))}</td><td>${it.auto ? '<span class="muted small">自動</span>' : `<select data-st="${E(it.task.id)}">${TSTATUS.map(s => `<option${s === it.status ? ' selected' : ''}>${s}</option>`).join('')}</select>`}</td>
+          <td class="nowrap">${it.auto ? this.rowActions(it) : `<button class="ghost sm" data-tdel="${E(it.task.id)}">刪除</button>`}</td></tr>`;
+    const head = '<thead><tr><th>日期</th><th>種類</th><th>內容</th><th>掛在</th><th>狀態</th><th></th></tr></thead>', empty = '<tr><td colspan="6" class="muted">沒有排程，也沒有未來 12 個月的自動提醒（缺生日或保險始期時推算不出來）</td></tr>';
+    const table = tlv === 'group'
+      ? [...TASK_KINDS, ...AUTO_KINDS].map(k => [k, all.filter(it => it.kind === k)]).filter(x => x[1].length).map(([k, xs]) => `<details open class="card"><summary><b>${E(k)}</b> <span class="muted small">${xs.length} 筆${AUTO_KINDS.includes(k) ? '（自動）' : ''}</span></summary><div class="tablewrap"><table>${head}<tbody>${xs.map(row).join('')}</tbody></table></div></details>`).join('') || `<div class="tablewrap"><table>${head}<tbody>${empty}</tbody></table></div>`
+      : `<div class="tablewrap"><table>${head}<tbody>${all.map(row).join('') || empty}</tbody></table></div>`;
+    body.innerHTML = `<div class="sectitle">提醒（排程＋未來 12 個月的自動提醒）</div>
+      <div class="bar small"><span class="seg">${[['list', '清單'], ['group', '分類']].map(([k, n]) => `<button class="${tlv === k ? '' : 'ghost'}" data-tlv="${k}">${n}</button>`).join('')}</span><select id="tk">${TASK_KINDS.map(k => `<option>${k}</option>`).join('')}</select><input id="tt" placeholder="標題" size="20"><input id="td" type="date"><input id="tn" placeholder="備註（選填）" size="16"><button id="tadd">新增排程</button><span id="tmsg" class="warnc"></span></div>
+      ${table}
+      <p class="muted small">生日、加歲、繳費由資料推算（加歲日＝生日後滿 6 個月的隔天；繳費日＝保險始期＋繳別；同一天多張保單的繳費合成一筆），實際以公司通知與條款為準。</p>`;
+    body.querySelectorAll('[data-tlv]').forEach(b => b.onclick = () => { this.tlv = b.dataset.tlv; this.pTimeline(body, p); });
+    $('#tadd').onclick = () => {
+      const title = $('#tt').value.trim(), due = $('#td').value;
+      if (!title || !due) { $('#tmsg').textContent = '請填標題與到期日'; return; }
+      Store.addTask({ kind: $('#tk').value, title, on: { type: 'person', id: p.id }, due, note: $('#tn').value.trim() });
+    };
+    body.querySelectorAll('[data-st]').forEach(s => s.onchange = () => Store.set('tasks', s.dataset.st, 'status', s.value));
+    this.bindItems(body, map);
+  },
+});
