@@ -5,8 +5,9 @@ const Store = {
   data: null, idx: null, dirty: false, who: '管理者', subs: [], pw: '',
   on(f) { this.subs.push(f); },
   emit(k) { this.subs.forEach(f => f(k)); },
+  unsaved() { return this.data && this.dirty ? Math.max(1, this.data.log.length - (this.log0 || 0)) : 0; },
   reindex() { this.idx = Model.index(this.data); },
-  load(obj) { this.data = Model.upgrade(obj); this.reindex(); this.dirty = false; this.emit('load'); },
+  load(obj) { this.data = Model.upgrade(obj); this.reindex(); this.dirty = false; this.log0 = this.data.log.length; this.file = ''; this.lastExport = ''; this.emit('load'); },
   same(a, b) { return JSON.stringify(a == null ? '' : a) === JSON.stringify(b == null ? '' : b); },
   now() { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 19).replace('T', ' '); },
   _log(obj, field, o, n, source) {
@@ -19,9 +20,17 @@ const Store = {
     const old = o[field];
     o[field] = val;
     this._log(kind + '/' + id, field, old, val, source);
+    this.dirty = true;
+    if (this._mute) { this._mute++; return true; }   // 批次中：最後一次重建索引、通知一次
     if (kind === 'relations' || ['name', 'birth', 'holder', 'insured', 'beneficiaries'].includes(field)) this.reindex();
-    this.dirty = true; this.emit('edit');
+    this.emit('edit');
     return true;
+  },
+  /* 批次修改：中間不重建索引、不通知畫面，結束後各做一次（大量回填時快很多） */
+  batch(fn) {
+    if (this._mute) return fn();
+    this._mute = 1;
+    try { fn(); } finally { const n = this._mute - 1; this._mute = 0; if (n) { this.reindex(); this.emit('load'); } }
   },
   setMany(kind, ids, field, val, source = '批次') {
     let n = 0;
@@ -102,10 +111,11 @@ const Store = {
     return id;
   },
   /* 批次建立（例如為每位客戶各建一個單人家庭）：只通知一次 */
-  addGroups(list) {
+  addGroups(list, quiet) {   // quiet：不寫改動記錄（自動建立的單人家庭，數量多、也不需要回復）
     const D = this.data;
-    list.forEach(x => { const id = Model.nextId(D.groups, 'G'); D.groups[id] = { id, name: x.name, kind: x.kind || '家庭', parent: '', members: x.members }; this._log('groups/' + id, '(新增)', '', D.groups[id], x.source || '批次'); });
-    if (list.length) { this.dirty = true; this.emit('load'); }
+    let base = +Model.nextId(D.groups, 'G').slice(1);
+    list.forEach(x => { const id = 'G' + base++; D.groups[id] = { id, name: x.name, kind: x.kind || '家庭', parent: '', members: x.members, ...(x.auto ? { auto: true } : {}) }; if (!quiet) this._log('groups/' + id, '(新增)', '', D.groups[id], x.source || '批次'); });
+    if (list.length) { if (!quiet) this.dirty = true; this.emit('load'); }   // 自動單人家庭每次載入都會重新推得，不算「未匯出的修改」
     return list.length;
   },
   removeGroup(id) {
@@ -143,5 +153,5 @@ const Store = {
     return n;
   },
   async exportFile(pw) { return Vault.seal(this.data, pw); },
-  async importFile(buf, pw) { this.load(await Vault.open(buf, pw)); this.pw = pw; },
+  async importFile(buf, pw, name) { this.load(await Vault.open(buf, pw)); this.pw = pw; this.file = name || ''; this.openedAt = this.now(); },
 };

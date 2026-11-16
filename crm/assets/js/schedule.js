@@ -29,7 +29,7 @@ Object.assign(App, {
   autoEvents(from, to, kinds, pids = null, nos = null) {
     const D = Store.data, ix = Store.idx, out = [], f = SD.parse(from), t = SD.parse(to), ids = pids || Object.keys(ix.roles);
     for (const id of ids) {
-      const p = D.persons[id], r = ix.roles[id], b = p && SD.parse(p.birth);
+      const p = D.persons[id], r = ix.roles[id], b = p && !p.birthMask && SD.parse(p.birth);   // 生日是遮罩補的估計值 → 不產生生日／加歲提醒
       if (!b) continue;
       if (kinds.has('生日') && (pids || (r && r.holder.length))) {
         for (let y = f.getFullYear(); y <= t.getFullYear(); y++) {
@@ -85,7 +85,7 @@ Object.assign(App, {
     const b = document.querySelector('#nav [data-tab=schedule]'); if (!b) return;
     const lim = SD.iso(SD.addDays(SD.parse(this.today()), 7));
     const n = Store.data ? Object.values(Store.data.tasks || {}).filter(t => t.status !== '完成' && t.due <= lim).length : 0;
-    b.textContent = '排程' + (n ? ` (${n})` : '');
+    const t = b.querySelector('i') || b; t.textContent = '排程' + (n ? ` (${n})` : '');
   },
 
   /* ---------- 共用元件 ---------- */
@@ -186,27 +186,29 @@ Object.assign(App, {
       || '<p class="empty">這段期間沒有項目</p>';
     box.insertAdjacentHTML('beforeend', '<p class="muted small">依「對象的第一個地址」分組（保單看要保人）；完成的不列入。</p>');
   },
-  /* 地圖：排程的對象（保單看要保人）依地址合成地點；沒有座標的放在所在行政區的中心點（圓形氣泡＝約略位置）。點標記列出那個地點的排程。 */
+  /* 地圖：排程的對象（保單看要保人）依地址合成地點；沒有座標的放在所在行政區的中心點（虛線標記＝約略位置）。點標記列出那個地點的排程。 */
   scMap(box, tasks, autos, map) {
     const S = this.sc, D = Store.data, by = new Map();
     [...tasks, ...autos].forEach(it => { const id = this.personOf(it.on), p = D.persons[id]; if (p) (by.get(id) || by.set(id, []).get(id)).push(it); });
     const ents = [...by.entries()].map(([id, a]) => ({ id, p: D.persons[id], ids: [id], name: D.persons[id].name, w: a.length, items: a, link: 'p:' + id }));
-    const R = this.siteGroup(ents, S.mapAp !== false), total = [...by.values()].reduce((n, a) => n + a.length, 0), lost = R.noloc.reduce((n, e) => n + (e.w || 1), 0);
-    const sel = S.mapSel && R.sites.find(s => s.key === S.mapSel) ? S.mapSel : '', site = sel && R.sites.find(s => s.key === sel), shown = site ? site.entries.flatMap(e => e.items) : [];
+    const R = this.siteGroup(ents, this.mp.approx !== false), total = [...by.values()].reduce((n, a) => n + a.length, 0), lost = R.noloc.reduce((n, e) => n + (e.w || 1), 0);
+    const sels = [].concat(S.mapSel || []).filter(k => R.sites.some(s => s.key === k)), selSites = R.sites.filter(s => sels.includes(s.key)), site = selSites[0], shown = selSites.flatMap(s => s.entries.flatMap(e => e.items));
     shown.forEach(it => map.set(it.key, it));
     const nEx = R.sites.filter(s => s.level === 'exact').length;
-    box.innerHTML = `<div class="bar small"><span class="muted">${R.sites.length} 個地點（精準 ${nEx}、約略 ${R.sites.length - nEx}）；共 ${total - lost} 筆可定位，${lost} 筆無法定位（沒填地址）</span><span class="grow"></span>${this.tileSel()}<label class="chk" title="沒有座標的，用所在行政區的中心點表示"><input type="checkbox" id="sma"${S.mapAp !== false ? ' checked' : ''}>約略位置（以區）</label><label class="chk"><input type="checkbox" id="smh"${S.mapHeat ? ' checked' : ''}>熱力（依筆數）</label></div>
-      ${R.sites.length ? `<div id="scmapm" class="gm" style="height:420px"></div>${this.tileNote()}` : '<p class="empty">這段期間的排程對象都沒有可定位的地址。座標可在「地點」頁點一下標位置、人頁手動填，或用 tools/geocode.py 補（客戶地址會送第三方，須法遵確認）。</p>'}
-      ${site ? `<div class="sectitle" style="margin-top:8px">${E(site.entries.slice(0, 4).map(e => e.name).join('、'))}${site.n > 4 ? ' 等' : ''}（${shown.length} 筆）<button class="ghost sm" id="smx">取消選取</button></div><div class="kgrid">${shown.sort((a, b) => a.date.localeCompare(b.date)).map(it => this.scCard(it)).join('')}</div>` : ''}`;
+    box.innerHTML = `<div class="bar small"><span class="muted">${R.sites.length} 個地點（精準 ${nEx}、約略 ${R.sites.length - nEx}）；共 ${total - lost} 筆可定位，${lost} 筆無法定位（沒填地址）</span><span class="grow"></span>${this.tileSel()}<label class="chk" title="沒有座標的，用所在行政區的中心點表示"><input type="checkbox" id="sma"${this.mp.approx !== false ? ' checked' : ''}>約略位置（以區）</label><label class="chk"><input type="checkbox" id="smh"${this.mp.heat ? ' checked' : ''}>熱力（依筆數）</label></div>
+      ${R.sites.length ? `<div id="scmapm" class="gm" style="height:420px"></div>${this.tileNote()}` : '<p class="empty">這段期間的排程對象都沒有可定位的地址。座標可在「地點」頁點一下標位置、人頁手動填，或用 tools/geocode.py 補。</p>'}
+      ${site ? `<div class="sectitle" style="margin-top:8px">${E(selSites.flatMap(s => s.entries).slice(0, 4).map(e => e.name).join('、'))}${selSites.reduce((n, s) => n + s.n, 0) > 4 ? ' 等' : ''}（${shown.length} 筆）<button class="ghost sm" id="smx">取消選取</button></div><div class="kgrid">${shown.sort((a, b) => a.date.localeCompare(b.date)).map(it => this.scCard(it)).join('')}</div>` : ''}`;
     if (R.sites.length) {
-      const pts = R.sites.map(x => ({ lat: x.lat, lng: x.lng })), m = this.gmake($('#scmapm'), { onMarker: id => { S.mapSel = id; S.mapV = { c: m.c, z: m.z }; this.scBody(); }, onFit: () => m.fit(pts) }, 'sc');
-      m.setMarkers(R.sites.map(x => { const ex = x.level === 'exact', w = x.entries.reduce((n, e) => n + (e.w || 1), 0); return { id: x.key, lat: x.lat, lng: x.lng, w, n: w, r: ex ? 34 : x.level === 'dist' ? 64 : 96, bubble: ex ? 0 : w, label: (!ex || w > 1) ? String(w) : '', title: `${x.entries.slice(0, 5).map(e => e.name).join('、')}${x.n > 5 ? '…' : ''}（${w} 筆）${ex ? '' : '｜約略位置：' + x.key.slice(2)}` }; }));
-      m.setHeat(!!S.mapHeat); m.setSelected(sel ? [sel] : []); if (S.mapV) { m.setView(S.mapV.c.lat, S.mapV.c.lng, S.mapV.z); S.mapV = null; } else m.fit(pts);
+      const pts = R.sites.map(x => ({ lat: x.lat, lng: x.lng })), m = this.gmake($('#scmapm'), { onMarker: id => { S.mapSel = id; S.mapV = { c: m.c, z: m.z }; this.scBody(); }, onCluster: ids => { S.mapSel = ids; S.mapV = { c: m.c, z: m.z }; this.scBody(); }, onFit: () => m.fit(pts) }, 'sc');
+      const mxw = Math.max(0, ...R.sites.map(x => x.entries.reduce((n, e) => n + (e.w || 1), 0)));
+      m.setMarkers(R.sites.map(x => { const ex = x.level === 'exact', w = x.entries.reduce((n, e) => n + (e.w || 1), 0); return { id: x.key, lat: x.lat, lng: x.lng, w, n: w, r: ex ? 24 : x.level === 'dist' ? 56 : 90, bubble: 0, approx: !ex, label: w > 1 ? String(w) : '', title: `${x.entries.slice(0, 5).map(e => e.name).join('、')}${x.n > 5 ? '…' : ''}（${w} 筆）${ex ? '' : '｜約略位置：' + x.key.slice(2)}` }; }));
+      m.setHeatInfo({ what: '排程筆數', hi: mxw ? mxw + ' 筆' : '' });
+      m.setHeat(!!this.mp.heat); m.setSelected(sels); if (S.mapV) { m.setView(S.mapV.c.lat, S.mapV.c.lng, S.mapV.z); S.mapV = null; } else m.fit(pts);
       this.tileBind(box);
     }
     const keepV = () => { const gm = this._gms.find(x => x.tag === 'sc'); if (gm) S.mapV = { c: gm.c, z: gm.z }; };
-    $('#smh').onchange = e => { S.mapHeat = e.target.checked; keepV(); this.scBody(); };
-    $('#sma').onchange = e => { S.mapAp = e.target.checked; this.scBody(); };
+    $('#smh').onchange = e => { this.mp.heat = e.target.checked; keepV(); this.scBody(); };
+    $('#sma').onchange = e => { this.mp.approx = e.target.checked; this.scBody(); };
     const x = $('#smx'); if (x) x.onclick = () => { S.mapSel = ''; this.scBody(); };
   },
   scCal(box, tasks, autos, first, last, map) {

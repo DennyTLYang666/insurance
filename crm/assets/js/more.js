@@ -32,7 +32,7 @@ Object.assign(App, {
     const sp = p => Model.phonesSplit(p), roles = p => ix().roles[p.id] || { holder: [], insured: [], bene: [] };
     return [
       ['name', '姓名', p => p.name], ['id', '身分證', p => Model.isTemp(p.id) ? '(暫時 ID)' : hide(p.id, s => s.slice(0, 1) + '*****' + s.slice(-3))],
-      ['birth', '生日', p => mk ? (p.birth || '').slice(0, 4) : p.birth], ['age', '年齡', p => { const a = Model.age(p.birth); return a == null ? '' : a; }],
+      ['birth', '生日', p => mk ? (p.birth || '').slice(0, 4) : (p.birthMask || p.birth)], ['age', '年齡', p => { const a = Model.age(p.birth); return a == null ? '' : a; }],
       ['gender', '性別', p => { const g = Model.genderOf(p); return g.v + (g.src === '身分證推定' ? '（推定）' : ''); }],
       ['mobile', '手機', p => hide(sp(p).mobiles[0] || '', tail)], ['home', '市話／其他', p => hide(sp(p).homes[0] || '', tail)],
       ['city', '區域', p => this.placeOf ? this.placeOf(p) : ''], ['addr', '地址', p => hide((p.addrs || [])[0] || '', s => (/^.{2,3}[市縣].{1,3}?[區鄉鎮市]/.exec(s) || [''])[0])],

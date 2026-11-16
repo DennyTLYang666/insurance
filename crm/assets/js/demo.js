@@ -12,7 +12,8 @@ const Demo = {
         gender: i % 3 === 0 ? '' : rnd(2) ? '男' : '女', phones: hasTel ? ['09' + String(10000000 + rnd(89999999))].concat(i % 8 === 0 ? ['03-' + String(1000000 + rnd(8999999))] : []) : [],
         addrs: hasAddr ? ['桃園市桃園區' + road[rnd(4)] + (1 + rnd(300)) + '號'] : [], others: i % 9 === 0 ? ['demo@example.com'] : [],
         status: ['潛在', '成交', '已歸檔'][rnd(3)], source: ['自己開發', '轉介', '原業務員離職'][rnd(3)], occGrade: String(1 + rnd(4)), jobs: [{ occupation: ['工程師', '教師', '店員', '會計'][rnd(4)], company: '', title: '', desc: '' }],
-        line: i % 4 === 0 ? 'demo_line' + i : '', custNo: 'D' + String(100000 + i) });
+        line: i % 4 === 0 ? 'demo_line' + i : '', custNo: 'D' + String(100000 + i),
+        note: i % 7 === 0 ? (i % 14 === 0 ? '身分證 A12****789，生日 1980/05/**，電話常不通' : '生日 1975/**/12，偏好晚上聯絡') : i % 5 === 0 ? '轉介自朋友，喜歡 LINE 聯絡' : '' });
     }
     const ids = Object.keys(D.persons);
     for (let i = 0; i < n * 1.5; i++) {

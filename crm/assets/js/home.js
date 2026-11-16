@@ -10,7 +10,7 @@ Object.assign(App, {
   /* 住址正規化：只用來比對，不會改動原資料 */
   normAddr(s) {
     let t = String(s || '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
-    t = t.replace(/臺/g, '台').replace(/[\s　,，、。.．]/g, '').replace(/[-－‐‑–—]/g, '之').replace(/^\d{3,6}/, '').replace(/\d+鄰/g, '');
+    t = t.replace(/臺/g, '台').replace(/[\s　,，、。.．]/g, '').replace(/(?<=[區鎮鄉市])[一-鿿]{1,3}[里村](?![路街道])/, '').replace(/[-－‐‑–—]/g, '之').replace(/^\d{3,6}/, '').replace(/\d+鄰/g, '');
     return /\d/.test(t) && (/號/.test(t) || t.length >= 8) && t.length >= 6 ? t : '';
   },
   pairKey(a, b) { return a < b ? a + '|' + b : b + '|' + a; },
@@ -74,16 +74,17 @@ Object.assign(App, {
     if (this.need()) return;
     const H = this.hm, n = this.hmCands().length;
     if (!H.view) H.view = n ? 'review' : 'group';
-    $('#main').innerHTML = `<div class="p360 flow">
-      <aside><div class="stack">
+    $('#main').innerHTML = `<div class="p360 flow${H.det ? ' det' : ''}">
+      <aside class="pside"><div class="stack pstool">
         <div class="bar small"><button class="${H.view === 'review' ? '' : 'ghost'} sm" id="hv-r">待確認 (${n})</button><button class="${H.view === 'group' ? '' : 'ghost'} sm" id="hv-g">家庭與群組</button></div>
          ${this.sfChip('family') ? `<div class="small">${this.sfChip('family')}</div>` : ''}<input id="hq" type="search" placeholder="${H.view === 'review' ? '搜尋 住址／人名' : '搜尋 家庭／群組／成員'}" value="${E(H.q)}"></div>
         <div id="hlist" class="list"></div></aside>
-      <section id="hright"></section>
+      <div class="pright"><div class="mback"><button class="ghost sm" id="hback">← 回清單</button></div><section id="hright"></section></div>
       <button class="fab" id="fab" title="新增家庭或群組">＋</button>
       <div class="fabpanel" id="fabpanel" hidden><b class="small">新增家庭／群組</b><div class="bar"><select id="gkind"><option>家庭</option><option>群組</option></select><input id="gname" class="grow" placeholder="名稱（例如 王家）"><button id="gadd">新增</button></div>
         <p class="muted small">家庭可以只有一個人；群組裡可以放一群一群的家庭。建好後再加入成員。</p></div></div>`;
-    $('#hv-r').onclick = () => { H.view = 'review'; H.sel = ''; this.homePage(); };
+    $('#hback').onclick = () => { H.det = false; $('.p360').classList.remove('det'); };
+    $('#hv-r').onclick = () => { H.view = 'review'; H.sel = ''; H.det = false; this.homePage(); };
     $('#hv-g').onclick = () => { H.view = 'group'; H.sel = ''; this.homePage(); };
     this.sfBind($('#main'), () => this.homePage());
     $('#hq').oninput = e => { H.q = e.target.value; this.hmList(); };
@@ -105,7 +106,7 @@ Object.assign(App, {
       if (!arr.some(c => c.k === H.sel)) H.sel = (arr[0] || {}).k || '';
       box.innerHTML = arr.slice(0, 200).map(c => `<div class="row${c.k === H.sel ? ' on' : ''}" data-c="${E(c.k)}"><div><b>${E(c.addr)}</b><div class="small muted">${c.ids.slice(0, 4).map(i => E(this.nm(i))).join('、')}${c.ids.length > 4 ? '…' : ''}</div></div>
         <span class="pct${c.strong ? '' : ' low'}">${c.ids.length} 人${c.strong ? ' ★' : ''}</span></div>`).join('') || '<p class="empty small">沒有待確認的住址相同的人</p>';
-      box.querySelectorAll('[data-c]').forEach(r => r.onclick = () => { H.sel = r.dataset.c; this.hmList(); });
+      box.querySelectorAll('[data-c]').forEach(r => r.onclick = () => { H.sel = r.dataset.c; H.det = true; $('.p360').classList.add('det'); this.hmList(); });
       this.hmReview(arr.find(c => c.k === H.sel));
     } else {
       const gs = Object.values(D.groups), mm = g => g.members.map(m => this.nm(m.id)).join('');
@@ -113,13 +114,14 @@ Object.assign(App, {
       const row = (g, ind) => `<div class="row${g.id === H.sel ? ' on' : ''}" data-g="${E(g.id)}" style="padding-left:${12 + ind * 16}px"><span>${(g.kind || '家庭') === '群組' ? '▦' : '⌂'} ${E(g.name)}</span><span class="pct">${g.members.length} 人</span></div>`;
       const top = gs.filter(g => (g.kind || '家庭') === '群組'), kids = id => gs.filter(g => g.parent === id), loose = gs.filter(g => (g.kind || '家庭') === '家庭' && !(g.parent && D.groups[g.parent]));
       let h = '';
-      if (sf) h = gs.filter(g => (g.kind || '家庭') === '家庭' && ok(g)).map(g => row(g, 0)).join('');   // 統計篩選：只列符合的家庭
+      if (sf) h = gs.filter(g => (g.kind || '家庭') === '家庭' && ok(g)).slice(0, 400).map(g => row(g, 0)).join('');   // 統計篩選：只列符合的家庭
       else {
         top.forEach(g => { const ks = kids(g.id).filter(ok); if (ok(g) || ks.length) h += row(g, 0) + kids(g.id).filter(k => ok(g) || ok(k)).map(k => row(k, 1)).join(''); });
-        h += loose.filter(ok).map(g => row(g, 0)).join('');
+        const lo = loose.filter(ok).sort((x, y) => ((y.members.length > 1) - (x.members.length > 1)) || (x.name < y.name ? -1 : 1));   // 多人家庭在前，單人家庭在後
+        h += lo.slice(0, 400).map(g => row(g, 0)).join('') + (lo.length > 400 ? `<p class="muted small" style="padding:6px 12px">…另有 ${(lo.length - 400).toLocaleString()} 個，請用上方搜尋縮小範圍</p>` : '');
       }
       box.innerHTML = h || '<p class="empty small">還沒有家庭或群組。到「待確認」確認，或按右下角 ＋ 新增。</p>';
-      box.querySelectorAll('[data-g]').forEach(r => r.onclick = () => { H.sel = r.dataset.g; this.hmList(); });
+      box.querySelectorAll('[data-g]').forEach(r => r.onclick = () => { H.sel = r.dataset.g; H.det = true; $('.p360').classList.add('det'); this.hmList(); });
       if (!D.groups[H.sel]) H.sel = '';
       this.hmGroup(D.groups[H.sel]);
     }
@@ -165,23 +167,37 @@ Object.assign(App, {
   },
 
   /* 還沒有任何家庭的客戶（要保人，或完全沒保單的人）→ 各建一個單人家庭 */
+  /* 還沒加入任何「家庭」的人（不分要保人、被保險人、受益人、沒有保單的） */
   hmSingles() {
-    const D = Store.data, inFam = new Set(), has = new Set(), hold = new Set();
+    const D = Store.data, inFam = new Set();
     Object.values(D.groups).filter(g => (g.kind || '家庭') === '家庭').forEach(g => g.members.forEach(m => inFam.add(m.id)));
-    Object.values(D.policies).forEach(p => { hold.add(p.holder); [p.holder, p.insured, ...(p.beneficiaries || [])].forEach(i => has.add(i)); });
-    return Object.keys(D.persons).filter(id => !inFam.has(id) && (hold.has(id) || !has.has(id)));
+    return Object.keys(D.persons).filter(id => !inFam.has(id));
+  },
+  /* 每個人至少屬於一個家庭：沒有家庭的就各自成為一個單人家庭（自動建立，不寫改動記錄；標 auto）。
+     之後這個人被加進其他家庭，單人家庭自動移除。回傳新建的數量。 */
+  famAuto() {
+    if (!Store.data || this._fa) return 0;
+    this._fa = 1;
+    try {
+      const D = Store.data, gs = Object.values(D.groups).filter(g => (g.kind || '家庭') === '家庭');
+      let del = 0;
+      gs.filter(g => g.auto && g.members.length === 1).forEach(g => {
+        const id = g.members[0].id;
+        if (!D.persons[id] || gs.some(o => o !== g && o.members.some(m => m.id === id))) { delete D.groups[g.id]; del++; }
+      });
+      const ids = this.hmSingles();
+      if (ids.length) Store.addGroups(ids.map(id => ({ name: this.nm(id) + '家', members: [{ id, role: '戶長' }], source: '單人家庭', auto: true })), true);
+      if (del && !ids.length) this._hc = null;
+      return ids.length;
+    } finally { this._fa = 0; }
   },
   hmBulk() {
-    const n = this.hmSingles().length;
-    return `<div class="bar"><button class="ghost" id="hsing"${n ? '' : ' disabled'}>為尚未加入任何家庭的客戶，各建一個單人家庭（${n} 位）</button></div>
-      <p class="muted small">單人也是一個家庭；之後再把住在一起的人加進來。只有「要保人」與「尚無保單的人」會被建立，被保險人／受益人不會。</p>`;
+    const D = Store.data, gs = Object.values(D.groups).filter(g => (g.kind || '家庭') === '家庭'), solo = gs.filter(g => g.auto && g.members.length === 1).length;
+    return `<p class="muted small">每個人（要保人、被保險人、受益人、沒有保單的）至少屬於一個家庭：沒有家庭的，系統自動各建一個單人家庭（目前 ${solo.toLocaleString()} 個，名稱「○○家」）。把人加進其他家庭時，他的單人家庭會自動移除。</p>`;
   },
-  hmBulkBind() {
-    const b = $('#hsing'); if (!b) return;
-    b.onclick = () => { const ids = this.hmSingles(); Store.addGroups(ids.map(id => ({ name: this.nm(id) + '家', members: [{ id, role: '戶長' }], source: '單人家庭' }))); this.homePage(); };
-  },
+  hmBulkBind() {},
   hmLinks(root) {
-    root.querySelectorAll('[data-p]').forEach(a => a.onclick = e => { e.preventDefault(); this.sel = a.dataset.p; this.lens = 'family'; this.pq.q = ''; this.pq.role = 'all'; this.show('people'); });
+    root.querySelectorAll('[data-p]').forEach(a => a.onclick = e => { e.preventDefault(); this.sel = a.dataset.p; this.lens = 'family'; this.pq.q = ''; this.pq.all = true; this.pdet = true; this.pv = 'person'; this.show('people'); });
     root.querySelectorAll('[data-gg]').forEach(a => a.onclick = e => { e.preventDefault(); this.hm.sel = a.dataset.gg; this.hmList(); });
   },
 

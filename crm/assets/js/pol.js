@@ -21,5 +21,52 @@ Object.assign(App, {
       ${ex.length ? `<div class="small muted">其他資料：${E(ex.map(([k, v]) => k + '：' + v).join('　'))}</div>` : ''}</div>`;
   },
 });
+/* 保單小窗：點保單列開啟；上一張／下一張依目前篩選與排序的順序；← → 切換、Esc 或 ✕ 關閉。 */
+Object.assign(App, {
+  lcur: '',
+  polModal(no, order) {
+    const D = Store.data; if (!D || !D.policies[no]) return;
+    this._pm2 = { order: order || (this._pm2 && this._pm2.order) || [no], no };
+    let m = document.getElementById('pmodal');
+    if (!m) {
+      m = document.createElement('div'); m.id = 'pmodal'; m.className = 'pmodal';
+      m.innerHTML = '<div class="pm-card" role="dialog" aria-modal="true"><div class="pm-bar"><button class="ghost sm" id="pm-prev" title="上一張（←）">‹ 上一張</button><span id="pm-pos" class="muted small"></span><button class="ghost sm" id="pm-next" title="下一張（→）">下一張 ›</button><span class="grow"></span><button class="ghost sm" id="pm-x" title="關閉（Esc）" aria-label="關閉">✕</button></div><div class="pm-body" id="pm-body"></div></div>';
+      document.body.appendChild(m);
+      m.addEventListener('click', e => { if (e.target === m) this.polClose(); });
+      m.querySelector('#pm-x').onclick = () => this.polClose();
+      m.querySelector('#pm-prev').onclick = () => this.polStep(-1);
+      m.querySelector('#pm-next').onclick = () => this.polStep(1);
+      this._pmKey = e => {
+        if (!document.getElementById('pmodal')) return;
+        if (e.key === 'Escape') { e.preventDefault(); this.polClose(); }
+        else if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || '')) return;
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); this.polStep(-1); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); this.polStep(1); }
+      };
+      document.addEventListener('keydown', this._pmKey);
+    }
+    this.polFill();
+  },
+  polFill() {
+    const m = document.getElementById('pmodal'); if (!m) return;
+    const { order, no } = this._pm2, D = Store.data, p = D.policies[no]; if (!p) { this.polClose(); return; }
+    const i = order.indexOf(no), body = m.querySelector('#pm-body');
+    m.querySelector('#pm-pos').textContent = `${i + 1} / ${order.length}`;
+    m.querySelector('#pm-prev').disabled = i <= 0; m.querySelector('#pm-next').disabled = i < 0 || i >= order.length - 1;
+    body.innerHTML = this.policyDetail(p); body.scrollTop = 0;
+    body.querySelectorAll('a[data-p]').forEach(a => a.onclick = e => { e.preventDefault(); const id = a.dataset.p; this.polClose(); this.sel = id; this.pq.q = ''; this.pq.all = true; this.pdet = true; this.lens = 'overview'; this.pv = 'person'; this.show('people'); });
+    this.lcur = no;
+    document.querySelectorAll('#ltable tr.prow').forEach(r => { const on = r.dataset.no === no; r.classList.toggle('cur', on); if (on && r.scrollIntoView) r.scrollIntoView({ block: 'nearest' }); });
+  },
+  polStep(d) {
+    const { order, no } = this._pm2 || {}; if (!order) return;
+    const j = order.indexOf(no) + d; if (j < 0 || j >= order.length) return;
+    this._pm2.no = order[j]; this.polFill();
+  },
+  polClose() {
+    const m = document.getElementById('pmodal'); if (m) m.remove();
+    if (this._pmKey) { document.removeEventListener('keydown', this._pmKey); this._pmKey = null; }
+  },
+});
 /* 保單資料變動時，篩選選項（業務、狀態…）要重算 */
 Store.on(() => { App._po = null; });

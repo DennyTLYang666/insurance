@@ -2,7 +2,7 @@
  * 全程在本機、已解密的資料內計算：不查座標、不連外（CSP 也是 connect-src 'none'）、不載入底圖。
  * 地址只做文字比對（去掉郵遞區號與空白、「臺」視同「台」）；解析不出縣市區或路名的，歸到「未填／無法判讀」，不猜。
  * 生活圈是人頁上自己登錄的欄位（沒填就歸「未登錄」），不依任何外部資料推定。
- * 座標（p.geo）只能手動填，或用 tools/geocode.py 在本機補（會把地址送第三方，須先經法遵確認）；網頁本身不連外。底圖仍沒有做（要載入圖磚須法遵確認並放寬 CSP）。
+ * 座標（p.geo）只能手動填，或用 tools/geocode.py 在本機補（只送地址文字去查，座標存回加密檔）；網頁本身不連外。底圖仍沒有做（要載入圖磚須法遵確認並放寬 CSP）。
  * 另含「偏好設定」：表格頁、區域頁的勾選會自動記在這台電腦的瀏覽器（localStorage，只存選項，不存任何客戶資料）。 */
 Object.assign(App, {
   geo: { scope: 'cust', mode: 'road', open: new Set(), q: '', _pl: 0 },
@@ -122,7 +122,7 @@ Object.assign(App, {
     $('#gall').onclick = () => { t.cities.forEach(c => { G.open.add(JSON.stringify(c.path)); c.kids.forEach(d => G.open.add(JSON.stringify(d.path))); }); this.geoPage(); };
     $('#gnone').onclick = () => { G.open.clear(); this.geoPage(); };
     root.querySelectorAll('[data-gt]').forEach(b => b.onclick = () => { const k = JSON.stringify(ids[+b.dataset.gt.slice(1)]); if (G.open.has(k)) G.open.delete(k); else G.open.add(k); this.geoPage(); });
-    root.querySelectorAll('[data-gg]').forEach(b => b.onclick = () => { this.gf.loc = ids[+b.dataset.gg.slice(1)]; Object.assign(this.pq, { q: '', role: 'all', miss: '', n: 200 }); Object.assign(this.pf, { city: '', band: '', evt: '', wide: false }); this.show('people'); });
+    root.querySelectorAll('[data-gg]').forEach(b => b.onclick = () => { this.gf.loc = ids[+b.dataset.gg.slice(1)]; Object.assign(this.pq, { q: '', all: false, n: 200 }); this.pv = 'person'; Object.assign(this.pf, { city: '', band: '', evt: '', wide: false }); this.show('people'); });
     root.querySelectorAll('[data-gm]').forEach(b => b.onclick = () => { this.gf.loc = ids[+b.dataset.gm.slice(1)]; this.mp.view = G.scope; this.mp.sel = new Set(); this.mp.open = ''; this.mp.v = null; this.pl.mode = 'map'; this.show('place'); });
     root.querySelectorAll('a[data-p]').forEach(a => a.onclick = e => { e.preventDefault(); this.sel = a.dataset.p; this.show('people'); });
   },

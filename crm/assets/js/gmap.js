@@ -16,9 +16,9 @@ class GeoMap {
     this.tiles = new Map(); this.okTiles = 0; this.badTiles = 0;
     this.pickCb = null; this.boxCb = null; this.sel = new Set();
     el.classList.add('gm'); el.innerHTML = '<div class="gm-tiles"></div><canvas class="gm-heat"></canvas><svg class="gm-line"></svg><div class="gm-marks"></div>' +
-      '<div class="gm-ctl"><button data-z="1" title="放大" aria-label="放大">＋</button><button data-z="-1" title="縮小" aria-label="縮小">－</button><button data-fit="1" title="符合所有點" aria-label="符合所有點">⤢</button></div>' +
+      '<div class="gm-ctl"><button data-z="1" title="放大" aria-label="放大">＋</button><button data-z="-1" title="縮小" aria-label="縮小">－</button><button data-fit="1" title="符合所有點" aria-label="符合所有點">⤢</button><button data-loc="1" title="顯示目前位置（只在這台裝置上使用，不會送出）" aria-label="顯示目前位置">◎</button></div><div class="gm-me" hidden></div>' +
       '<div class="gm-attr"></div><div class="gm-msg" hidden></div><div class="gm-box" hidden></div>';
-    this.L = { heat: el.querySelector('.gm-heat'), tiles: el.querySelector('.gm-tiles'), svg: el.querySelector('.gm-line'), marks: el.querySelector('.gm-marks'), msg: el.querySelector('.gm-msg'), box: el.querySelector('.gm-box'), attr: el.querySelector('.gm-attr') };
+    this.L = { heat: el.querySelector('.gm-heat'), tiles: el.querySelector('.gm-tiles'), svg: el.querySelector('.gm-line'), marks: el.querySelector('.gm-marks'), msg: el.querySelector('.gm-msg'), box: el.querySelector('.gm-box'), me: el.querySelector('.gm-me'), attr: el.querySelector('.gm-attr') };
     this.bind();
     this.ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => this.draw()) : { observe() {}, disconnect() {} }; this.ro.observe(el);
     this.setTiles(this.tileKey);
@@ -54,17 +54,28 @@ class GeoMap {
     this.draw();
   }
   setMarkers(list) { this.markers = list || []; this.drawMarks(); this.drawHeat(); }
-  setHeat(on) { this.heat = !!on; this.el.classList.toggle('heated', this.heat); this.drawHeat(); this.drawMarks(); }
+  setHeat(on) { this.heat = !!on; this.el.classList.toggle('heated', this.heat); this.el.classList.toggle('nomark', this.heat && !!this.hideMarks); this.drawHeat(); this.drawMarks(); this.legend(); }
+  /* 熱力圖例：色帶＋「低 → 高」與目前以什麼加權（info＝{what, hi}）；沒開熱力就不顯示 */
+  setHeatInfo(info) { this.hinfo = info || null; this.legend(); }
+  legend() {
+    let el = this.el.querySelector('.gm-legend');
+    if (!this.heat) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.className = 'gm-legend'; this.el.appendChild(el); }
+    const R = GeoMap.ramp(), st = [0, .2, .4, .6, .8, 1].map(t => { const k = Math.round(t * 255) * 4; return `rgb(${R[k]},${R[k + 1]},${R[k + 2]})`; });
+    const i = this.hinfo || {};
+    el.innerHTML = `<b>${i.what || '密度'}</b><i data-g="${st.join('|')}"></i><div><span>低</span><span>${i.hi ? '高（最高 ' + i.hi + '）' : '高'}</span></div>`;
+    const bar = el.querySelector('i'); bar.style.background = `linear-gradient(90deg,${st.join(',')})`;
+  }
   setLine(pts) { this.line = pts || []; this.drawLine(); }
   setSelected(ids) { this.sel = new Set(ids || []); this.drawMarks(); }
   setView(lat, lng, z) { this.c = { lat, lng }; this.z = Math.max(this.minZ, Math.min(this.maxZ, z)); this.draw(); }
-  fit(pts, pad = 40) {
+  fit(pts, pad = 40, cap = this.maxZ - 3) {
     pts = (pts || []).filter(p => p && isFinite(p.lat) && isFinite(p.lng));
     if (!pts.length) { this.setView(23.7, 121, 8); return; }
     const la = pts.map(p => p.lat), lo = pts.map(p => p.lng), { w, h } = this.size();
     const b = { s: Math.min(...la), n: Math.max(...la), w: Math.min(...lo), e: Math.max(...lo) };
     const c = { lat: (b.s + b.n) / 2, lng: (b.w + b.e) / 2 };
-    let z = this.maxZ - 3;
+    let z = cap;
     for (; z > this.minZ; z--) {
       const a = this.world(b.n, b.w, z), d = this.world(b.s, b.e, z);
       if (Math.abs(d.x - a.x) <= w - pad * 2 && Math.abs(d.y - a.y) <= h - pad * 2) break;
@@ -83,7 +94,16 @@ class GeoMap {
   boxMode(cb) { this.boxCb = cb || null; this.el.classList.toggle('boxing', !!cb); }
 
   /* ---- 繪製 ---- */
-  draw() { cancelAnimationFrame(this._raf); this._raf = requestAnimationFrame(() => { this.drawTiles(); this.drawHeat(); this.drawLine(); this.drawMarks(); }); }
+  draw() { cancelAnimationFrame(this._raf); this._raf = requestAnimationFrame(() => { this.drawTiles(); this.drawHeat(); this.drawLine(); this.drawMarks(); this.drawMe(); }); }
+  /* 目前位置（藍點）：瀏覽器定位只在本機使用，不會送到任何伺服器 */
+  drawMe() { const me = GeoMap.me, el = this.L.me; if (!el) return; if (!me) { el.hidden = true; return; } const p = this.toScreen(me.lat, me.lng); el.hidden = false; el.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`; el.title = '目前位置（誤差約 ' + Math.round(me.acc || 0) + ' 公尺）'; }
+  locate() {
+    const say = t => { this.L.msg.hidden = !t; this.L.msg.textContent = t; if (t) { clearTimeout(this._lt); this._lt = setTimeout(() => { this.L.msg.hidden = true; }, 6000); } };
+    if (!navigator.geolocation) return say('這個瀏覽器不支援定位');
+    say('定位中…');
+    navigator.geolocation.getCurrentPosition(g => { GeoMap.me = { lat: g.coords.latitude, lng: g.coords.longitude, acc: g.coords.accuracy }; this.L.msg.hidden = true; this.setView(GeoMap.me.lat, GeoMap.me.lng, Math.max(this.z, 15)); },
+      e => say(e.code === 1 ? '沒有定位權限：請在瀏覽器（或手機設定）允許這個網頁使用位置' : location.protocol === 'http:' && !/^(localhost|127\.)/.test(location.hostname) ? '定位需要 https 或本機開啟（http 網址瀏覽器不給定位）' : '定位失敗（訊號不足或逾時），請再試一次'), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+  }
   drawTiles() {
     const t = GeoMap.TILES[this.tileKey]; if (!t.url) return;
     const { w, h } = this.size(), c = this.world(this.c.lat, this.c.lng), z = Math.round(this.z), n = Math.pow(2, z);
@@ -108,7 +128,7 @@ class GeoMap {
    底圖仍透得出來。m.w＝權重（人數、筆數），m.r＝影響半徑（像素；約略位置用較大的圈）。以半解析度計算，拖曳縮放才不會卡。 */
   static ramp() {
     if (GeoMap._rp) return GeoMap._rp;
-    const S = [[0, [255, 255, 178, 0]], [.08, [255, 237, 160, 90]], [.25, [254, 204, 92, 170]], [.45, [253, 141, 60, 205]], [.7, [240, 59, 32, 225]], [1, [160, 0, 38, 240]]], r = new Uint8ClampedArray(256 * 4);
+    const S = [[0, [255, 250, 190, 0]], [.06, [255, 244, 170, 110]], [.18, [254, 217, 118, 170]], [.34, [253, 174, 97, 200]], [.5, [244, 109, 67, 215]], [.66, [215, 48, 80, 225]], [.82, [150, 20, 130, 235]], [1, [60, 10, 110, 245]]], r = new Uint8ClampedArray(256 * 4);
     for (let i = 0; i < 256; i++) {
       const t = i / 255; let k = 1; while (k < S.length - 1 && t > S[k][0]) k++;
       const a = S[k - 1], b = S[k], u = (t - a[0]) / ((b[0] - a[0]) || 1);
@@ -119,24 +139,25 @@ class GeoMap {
   sprite() {
     if (GeoMap._sp) return GeoMap._sp;
     const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext && c.getContext('2d'); if (!g) return null;
-    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(.5, 'rgba(0,0,0,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(.3, 'rgba(0,0,0,.6)'); gr.addColorStop(.65, 'rgba(0,0,0,.16)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return (GeoMap._sp = c);
   }
   drawHeat() {
     const cv = this.L.heat, { w, h } = this.size();
     if (!this.heat) { if (cv.width > 1) cv.width = 1; return; }
-    const K = 0.5, W = Math.max(1, Math.round(w * K)), H = Math.max(1, Math.round(h * K));
+    const K = 0.8, W = Math.max(1, Math.round(w * K)), H = Math.max(1, Math.round(h * K));
     cv.width = W; cv.height = H;
     const g = cv.getContext && cv.getContext('2d'), sp = g && this.sprite(); if (!g || !sp) return;
     const tmp = this._tmp || (this._tmp = document.createElement('canvas')); tmp.width = W; tmp.height = H;
     const tg = tmp.getContext('2d'); if (!tg) return;
+    const wmax = Math.max(1e-9, ...this.markers.map(m => m.w || 0)), zf = Math.max(.5, Math.min(2.2, Math.pow(2, (this.z - 12) * .4)));   // 放大時圈圈跟著變大一點，看得到街區等級的細節
     this.markers.forEach(m => {
-      const p = this.toScreen(m.lat, m.lng), r = (m.r || 34) * K; if (p.x * K < -r || p.y * K < -r || p.x * K > W + r || p.y * K > H + r) return;
-      tg.globalAlpha = Math.min(.9, .3 * Math.sqrt(m.w || 1)); tg.drawImage(sp, p.x * K - r, p.y * K - r, r * 2, r * 2);
+      const p = this.toScreen(m.lat, m.lng), r = (m.r || 34) * zf * K; if (p.x * K < -r || p.y * K < -r || p.x * K > W + r || p.y * K > H + r) return;
+      tg.globalAlpha = Math.min(.92, .12 + .6 * Math.sqrt((m.w || 0) / wmax)); tg.drawImage(sp, p.x * K - r, p.y * K - r, r * 2, r * 2);
     });
     const img = tg.getImageData(0, 0, W, H), d = img.data, R = GeoMap.ramp(); let mx = 0;
     for (let i = 3; i < d.length; i += 4) if (d[i] > mx) mx = d[i];
-    const norm = Math.max(mx, 140);   // 只有一兩個點時不要硬拉成最紅
+    const norm = Math.max(mx, 130);   // 只有一兩個點時不要硬拉成最紅
     for (let i = 3; i < d.length; i += 4) { const k = Math.min(255, Math.round(d[i] / norm * 255)) * 4; d[i - 3] = R[k]; d[i - 2] = R[k + 1]; d[i - 1] = R[k + 2]; d[i] = R[k + 3]; }
     g.putImageData(img, 0, 0);
   }
@@ -145,35 +166,38 @@ class GeoMap {
     this.L.svg.setAttribute('width', w); this.L.svg.setAttribute('height', h);
     this.L.svg.innerHTML = pts.length > 1 ? `<polyline points="${pts.map(p => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="3" stroke-dasharray="8 6" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>` : '';
   }
+  /* 標記依「目前畫面」自動合併：畫面上離得太近（會疊在一起）的點合成一個數字圓圈，放大後再分開；
+     已選取的與行程（stop）點不合併。圓圈上的數字＝裡面所有點的數量加總；全部都是約略位置的點，圓圈用虛線。 */
   drawMarks() {
-    const { w, h } = this.size(), groups = new Map();
-    this.markers.forEach(m => { const k = m.lat.toFixed(5) + ',' + m.lng.toFixed(5); (groups.get(k) || groups.set(k, []).get(k)).push(m); });
-    let html = '';
-    // 點太多時（全覽 5000 位客戶），把同一小格內的點合併成「數字氣泡」，點氣泡放大；已勾選與行程點永遠單獨顯示
-    if (this.markers.length > 300) {
-      const cells = new Map(), keep = [];
-      this.markers.forEach(m => {
-        const p = this.toScreen(m.lat, m.lng); if (p.x < -30 || p.y < -30 || p.x > w + 30 || p.y > h + 30) return;
-        if (m.stop || m.bubble) { keep.push(m); return; }
-        const on = !!(m.sel || this.sel.has(m.id));
-        const k = Math.floor(p.x / 44) + ',' + Math.floor(p.y / 44), c = cells.get(k);
-        const pn = m.n || 1; if (c) { c.n++; c.pn += pn; c.x += p.x; c.y += p.y; c.on += on ? 1 : 0; } else cells.set(k, { n: 1, pn, x: p.x, y: p.y, m, on: on ? 1 : 0 });
-      });
-      cells.forEach(c => {
-        if (c.n === 1) keep.push(c.m);
-        else html += `<button class="gm-m gm-c${c.on ? ' sel' : ''}" style="transform:translate(${(c.x / c.n).toFixed(1)}px,${(c.y / c.n).toFixed(1)}px)" data-cx="${(c.x / c.n).toFixed(1)}" data-cy="${(c.y / c.n).toFixed(1)}" title="${c.n} 個地點、共 ${c.pn} 筆${c.on ? '（其中 ' + c.on + ' 個已勾選）' : ''}，點一下放大" aria-label="${c.n} 個地點，放大">${c.pn}</button>`;
-      });
-      this.L.marks.innerHTML = html + keep.map(m => this.markHtml(m, this.toScreen(m.lat, m.lng))).join('');
-      return;
-    }
-    groups.forEach(g => g.forEach((m, i) => {
+    if (this.heat && this.hideMarks) { const keep = this.markers.filter(m => m.stop || m.sel || this.sel.has(m.id)); this.L.marks.innerHTML = keep.map(m => this.markHtml(m, this.toScreen(m.lat, m.lng))).join(''); this._cl = []; return; }   // 熱力圖不放標籤，只留已選與行程點
+    const { w, h } = this.size(), R = 30, cells = new Map(), cl = [], fixed = [];
+    const list = this.markers.length > 1 ? [...this.markers].sort((a, b) => (b.n || 1) - (a.n || 1)) : this.markers;
+    for (const m of list) {
       const p = this.toScreen(m.lat, m.lng);
-      let x = p.x, y = p.y;
-      if (g.length > 1) { const a = (i / g.length) * 2 * Math.PI - Math.PI / 2; x += Math.cos(a) * 13; y += Math.sin(a) * 13; }   // 同一個點的多位客戶，圍成一圈避免疊住
-      if (x < -30 || y < -30 || x > w + 30 || y > h + 30) return;
-      html += this.markHtml(m, { x, y });
-    }));
-    this.L.marks.innerHTML = html;
+      if (p.x < -40 || p.y < -40 || p.x > w + 40 || p.y > h + 40) continue;
+      if (m.stop || m.sel || this.sel.has(m.id)) { fixed.push([m, p]); continue; }
+      const cx = Math.floor(p.x / R), cy = Math.floor(p.y / R); let hit = null;
+      for (let dx = -1; dx <= 1 && !hit; dx++) for (let dy = -1; dy <= 1 && !hit; dy++) {
+        const L = cells.get((cx + dx) + ',' + (cy + dy)); if (L) for (const c of L) if (Math.hypot(c.ax - p.x, c.ay - p.y) < R) { hit = c; break; }
+      }
+      if (hit) { hit.mem.push(m); hit.n += m.n || 1; hit.sx += p.x; hit.sy += p.y; hit.ap = hit.ap && !!m.approx; }
+      else { const c = { ax: p.x, ay: p.y, sx: p.x, sy: p.y, n: m.n || 1, mem: [m], ap: !!m.approx }; cl.push(c); const k = cx + ',' + cy; (cells.get(k) || cells.set(k, []).get(k)).push(c); }
+    }
+    this._cl = cl;
+    let html = '';
+    cl.forEach((c, i) => {
+      if (c.mem.length === 1) { html += this.markHtml(c.mem[0], { x: c.sx, y: c.sy }); return; }
+      const sz = Math.round(32 + Math.min(22, Math.sqrt(c.n) * 2.4)), x = c.sx / c.mem.length, y = c.sy / c.mem.length;
+      html += `<button class="gm-m gm-c${c.ap ? ' ap' : ''}" style="transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px);width:${sz}px;height:${sz}px;left:${-sz / 2}px;top:${-sz / 2}px;line-height:${sz - 6}px" data-ci="${i}" title="${c.n.toLocaleString()}（${c.mem.length} 處，點一下放大）" aria-label="${c.n} 個">${c.n.toLocaleString()}</button>`;
+    });
+    this.L.marks.innerHTML = html + fixed.map(([m, p]) => this.markHtml(m, p)).join('');
+  }
+  /* 點圓圈：放大到剛好看得到裡面的點；已經放到最大還分不開，就交給 onCluster（例如列出這些點） */
+  openCluster(i) {
+    const c = (this._cl || [])[i]; if (!c) return;
+    const pts = c.mem.map(m => ({ lat: m.lat, lng: m.lng })), z0 = this.z, c0 = { ...this.c };
+    this.fit(pts, 70, this.maxZ);
+    if (this.z <= z0 + 0.01) { this.setView(c0.lat, c0.lng, z0); if (this.opt.onCluster) this.opt.onCluster(c.mem.map(m => m.id)); else this.zoomAt(1, ...[0, 0].map((_, k) => (k ? this.size().h : this.size().w) / 2)); }
   }
   markHtml(m, { x, y }) {
     const E = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -244,9 +268,10 @@ class GeoMap {
     }, { passive: false });
     el.addEventListener('dblclick', e => { if (e.target.closest('.gm-ctl,.gm-m,.mappop')) return; const r = el.getBoundingClientRect(); this.zoomAt(1, e.clientX - r.left, e.clientY - r.top); });
     el.addEventListener('click', e => {
-      const cl = e.target.closest('.gm-c'); if (cl) { e.stopPropagation(); this.zoomAt(2, +cl.dataset.cx, +cl.dataset.cy); return; }
+      const cl = e.target.closest('.gm-c'); if (cl) { e.stopPropagation(); this.openCluster(+cl.dataset.ci); return; }
       const b = e.target.closest('.gm-m'); if (b && this.opt.onMarker) { e.stopPropagation(); this.opt.onMarker(b.dataset.id, e); return; }
       const z = e.target.closest('[data-z]'); if (z) { this.zoomAt(+z.dataset.z); return; }
+      if (e.target.closest('[data-loc]')) { this.locate(); return; }
       if (e.target.closest('[data-fit]') && this.opt.onFit) this.opt.onFit();
     });
   }
