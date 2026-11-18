@@ -3,6 +3,7 @@
  *              source, custNo, occGrade, occDesc, jobs[{occupation, company, title, desc}], line, wechat, fb, ig, idMask, birthMask} }
  *     idMask／birthMask：只有「遮罩過」的身分證／生日（例如 A12 加星號再接 789，或 1980 年某月某日被星號遮住），常從備註裡整理出來；真正的身分證是人的 id、生日是 birth。
  *     職業等級（occGrade）是被保險人的核保資料，一個人一個；職業說明 jobs 可以有多筆（例如本業與兼職）。
+ *     workPhones[] 是公司電話（另外一欄，不混進 phones）。
  *     phones 是全部號碼；手機／市話由號碼格式判斷（不另存）。性別沒填時依身分證第 2 碼推定（只顯示，不存）。
  *   policies: { 保單號碼: {no, holder, insured, beneficiaries[], status, start, payMode, items[{name,amount}], dealer, owner, extra{}} }
  *   relations: []   預留（人與人的關係），這一版不使用
@@ -14,11 +15,35 @@ const Model = (() => {
 
   const isTemp = id => !REAL_ID.test(id);
   const PKEYS = ['source', 'custNo', 'occGrade', 'occDesc', 'circle', 'line', 'wechat', 'fb', 'ig', 'idMask', 'birthMask'];
-  const newPerson = (id, name, o = {}) => ({ id, name, birth: '', gender: '', phones: [], addrs: [], others: [], note: '', status: '', extra: {},
-    source: '', custNo: '', occGrade: '', occDesc: '', circle: '', geo: null, jobs: [], line: '', wechat: '', fb: '', ig: '', idMask: '', birthMask: '', ...o });
+  const newPerson = (id, name, o = {}) => ({ id, name, birth: '', gender: '', phones: [], workPhones: [], addrs: [], others: [], note: '', status: '', extra: {},
+    source: '', custNo: '', occGrade: '', occDesc: '', circle: '', geo: null, addrInfo: {}, addrHist: [], jobs: [], line: '', wechat: '', fb: '', ig: '', idMask: '', birthMask: '', ...o });
   const jobsOf = p => p.jobs || [];
   /* 座標：p.geo = { lat, lng, li（里）, match（比對到的地址）, src（manual／TGOS）, at }；台灣含離島的合理範圍才收 */
-  const geoOk = p => !!p.geo && Number.isFinite(p.geo.lat) && Number.isFinite(p.geo.lng) && p.geo.lat > 21 && p.geo.lat < 27 && p.geo.lng > 117 && p.geo.lng < 123;
+  const geoValid = g => !!g && Number.isFinite(g.lat) && Number.isFinite(g.lng) && g.lat > 21 && g.lat < 27 && g.lng > 117 && g.lng < 123;
+  const geoOk = p => geoValid(p.geo);
+  /* 地址現況：p.addrInfo[地址] = { st, note, geo }；st '' 未確認（預設）／'住' 已確認本人住這／'家人' 本人已搬離・家人仍住／'離' 全家都搬離
+   * 座標：主要地址（addrs[0]）＝p.geo；其他地址＝addrInfo[地址].geo；公司＝jobs[i].geo。tgt：''＝主要、'a:地址'＝其他地址、'j數字'＝第幾筆任職的公司地址 */
+  const ADDR_ST = [['', '未確認'], ['住', '已確認（本人住這）'], ['家人', '本人已搬離・家人仍住'], ['離', '已搬離（全家都不在）']];
+  const ADDR_WHY = ['搬家', '地址更正', '門牌整編', '其他'];
+  const addrStOf = (p, a) => (((p.addrInfo || {})[a]) || {}).st || '';
+  const addrStName = st => (ADDR_ST.find(x => x[0] === st) || ADDR_ST[0])[1];
+  const placeAddr = (p, tgt) => !tgt ? (p.addrs || [])[0] || '' : tgt[0] === 'j' ? ((jobsOf(p)[+tgt.slice(1)] || {}).addr || '') : tgt.slice(2);
+  const placeGeo = (p, tgt) => !tgt ? p.geo : tgt[0] === 'j' ? (jobsOf(p)[+tgt.slice(1)] || {}).geo : (((p.addrInfo || {})[tgt.slice(2)]) || {}).geo;
+  /* 座標存到哪個欄位：回傳 [欄位, 新值]，給 Store.set 用 */
+  const placeGeoPatch = (p, tgt, g) => {
+    if (!tgt) return ['geo', g || null];
+    if (tgt[0] === 'j') { const a = jobsOf(p).map(j => ({ ...j })), i = +tgt.slice(1); if (!a[i]) return null; if (g) a[i].geo = g; else delete a[i].geo; return ['jobs', a]; }
+    const k = tgt.slice(2), m = { ...(p.addrInfo || {}) }, x = { ...(m[k] || {}) }; if (g) x.geo = g; else delete x.geo;
+    if (x.st || x.note || x.geo) m[k] = x; else delete m[k]; return ['addrInfo', m];
+  };
+  /* 解析「24.99, 121.30」「24.99 121.30」之類貼上的座標；不合理回 null */
+  const parseLL = s => { const m = String(s || '').replace(/[，、]/g, ',').match(/(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)/); if (!m) return null; let a = +m[1], b = +m[2]; if (a > 100 && b < 60) [a, b] = [b, a]; return geoValid({ lat: a, lng: b }) ? { lat: +a.toFixed(6), lng: +b.toFixed(6) } : null; };
+  /* 地址清單的快照／套用：不論主要地址是誰，座標都跟著地址走 */
+  const addrSnap = p => { const m = {}, ai = p.addrInfo || {}; (p.addrs || []).forEach((a, i) => { const x = { ...(ai[a] || {}) }; if (i === 0) { if (p.geo) x.geo = p.geo; else delete x.geo; } m[a] = x; }); return m; };
+  const addrPatch = (p, list, m) => {
+    const info = {}; list.forEach((a, i) => { const x = { ...(m[a] || {}) }; if (!x.st) delete x.st; if (!x.note) delete x.note; if (!x.geo) delete x.geo; if (i === 0) delete x.geo; if (x.st || x.note || x.geo) info[a] = x; });
+    return { addrs: list, addrInfo: info, geo: list.length ? ((m[list[0]] || {}).geo || null) : (p.geo || null) };
+  };
   const jobText = j => [j.occupation, [j.company, j.title].filter(Boolean).join(' ')].filter(Boolean).join('（') + (j.occupation && (j.company || j.title) ? '）' : '');
   const normGender = g => { const s = String(g || '').trim().toLowerCase(); return /^(男|男性|m|male)$/.test(s) ? '男' : /^(女|女性|f|female)$/.test(s) ? '女' : ''; };
   /* 身分證第 2 碼：1＝男、2＝女（其他寫法不推定） */
@@ -126,6 +151,7 @@ const Model = (() => {
         p.jobs = (j.occupation || j.company || j.title || j.desc) ? [j] : [];
       }
       delete p.occupation; delete p.company; delete p.title; delete p.jobDesc;
+      if (!p.addrInfo || typeof p.addrInfo !== 'object') p.addrInfo = {}; if (!Array.isArray(p.addrHist)) p.addrHist = [];
       if (p.gender && normGender(p.gender)) p.gender = normGender(p.gender);
       if (p.birthMask) p.birthMask = maskNorm(p.birthMask);   // 舊檔的 81/04/** → 1992-04-**
     }
@@ -134,7 +160,7 @@ const Model = (() => {
 
   /* 完整度：缺的欄位逐步補，不阻擋其他功能 */
   function completeness(p) {
-    const has = [!isTemp(p.id) && !idCheck(p.id), !!p.birth && !p.birthMask && validDate(p.birth), !!(p.phones && p.phones.length), !!(p.addrs && p.addrs.length)];
+    const has = [!isTemp(p.id) && !idCheck(p.id), !!p.birth && !p.birthMask && validDate(p.birth), !!((p.phones && p.phones.length) || (p.workPhones && p.workPhones.length)), !!(p.addrs && p.addrs.length)];
     return { have: FIELDS.filter((_, i) => has[i]), missing: FIELDS.filter((_, i) => !has[i]),
              pct: Math.round(100 * has.filter(Boolean).length / FIELDS.length) };
   }
@@ -182,5 +208,5 @@ const Model = (() => {
     return a;
   }
 
-  return { PKEYS, maskNorm, sysMask, maskFits, maskScan, maskBirth, birthFromMask, idCheck, validDate, idState, birthState, geoOk, jobsOf, jobText, newPerson, normGender, idGender, genderOf, phoneKind, phonesSplit, blank, upgrade, completeness, index, nextTemp, nextId, isTemp, age, FIELDS, INVERSE };
+  return { PKEYS, maskNorm, sysMask, maskFits, maskScan, maskBirth, birthFromMask, idCheck, validDate, idState, birthState, geoOk, geoValid, ADDR_ST, ADDR_WHY, addrStOf, addrStName, placeAddr, placeGeo, placeGeoPatch, parseLL, addrSnap, addrPatch, jobsOf, jobText, newPerson, normGender, idGender, genderOf, phoneKind, phonesSplit, blank, upgrade, completeness, index, nextTemp, nextId, isTemp, age, FIELDS, INVERSE };
 })();

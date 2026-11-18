@@ -2,7 +2,11 @@
  * 回復＝把欄位寫回舊值，並再追加一筆記錄（不改寫歷史）。目前只有管理者一種身分。
  * 注意：記錄跟著加密檔存放，不是防竄改的正式稽核；保存年限與稽核要求待法遵確認。 */
 const Store = {
-  data: null, idx: null, dirty: false, who: '管理者', subs: [], pw: '',
+  data: null, idx: null, who: '管理者', subs: [], pw: '',
+  /* 「有未匯出的修改」：比對目前內容與上次載入／匯出時的內容（不含改動記錄）。改了又改回來＝沒有修改，不提示。 */
+  sig() { const D = this.data; return D ? JSON.stringify([D.persons, D.policies, D.relations, Object.values(D.groups || {}).filter(g => !g.auto), D.tasks, D.dismissed]) : ''; },
+  get dirty() { if (!this._touched || !this.data) return false; const k = this.data.log.length + '|' + this._tv; if (this._ck !== k) { this._ck = k; this._cv = this.sig() !== this._base; } return this._cv; },
+  set dirty(v) { this._ck = null; this._tv = (this._tv || 0) + 1; if (v) this._touched = true; else { this._touched = false; this._base = this.sig(); } },
   on(f) { this.subs.push(f); },
   emit(k) { this.subs.forEach(f => f(k)); },
   unsaved() { return this.data && this.dirty ? Math.max(1, this.data.log.length - (this.log0 || 0)) : 0; },

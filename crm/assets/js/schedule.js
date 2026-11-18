@@ -15,7 +15,22 @@ const TASK_KINDS = ['拜訪', '追蹤', '契變提示', '轉介跟進', '自訂'
 const STOPPED = /(失效|停效|終止|解約|退保|減額繳清|繳費期滿)/;
 
 Object.assign(App, {
-  sc: { view: 'board', days: 30, kinds: new Set([...TASK_KINDS, ...AUTO_KINDS]), q: '', month: '', day: '', msg: '' },
+  sc: { view: 'board', days: 30, kinds: new Set([...TASK_KINDS, ...AUTO_KINDS]), q: '', month: '', day: '', msg: '',
+    // 各種看法的預設：放進看板（待辦／進行中）的才拿來排程；日曆另外可看近期生日；清單要完整，全部都列
+    vf: { cal: { st: new Set(['待辦', '進行中']), au: new Set(['生日']) }, area: { st: new Set(['待辦', '進行中']), au: new Set() }, map: { st: new Set(['待辦', '進行中']), au: new Set() }, list: { st: new Set(TSTATUS), au: new Set(AUTO_KINDS) } } },
+  scV() { return this.sc.vf[this.sc.view]; },
+  scScope() {
+    const g = this.gfCompute(), n = Object.keys(Store.data.persons).length;
+    return g.active ? `範圍：上方篩選後 ${(g.P ? g.P.size : n).toLocaleString()}／${n.toLocaleString()} 位客戶` : `範圍：全部 ${n.toLocaleString()} 位客戶（上方沒有篩選）`;
+  },
+  scVfRender() {
+    const S = this.sc, V = this.scV(), box = $('#svf'); if (!box) return;
+    box.innerHTML = `<span class="small muted" id="sscope">${E(this.scScope())}</span>` + (V ? `<span class="grow"></span>
+      <span class="small muted">看板狀態</span>${TSTATUS.map(t => `<label class="chk small"><input type="checkbox" data-vs="${t}"${V.st.has(t) ? ' checked' : ''}>${t}</label>`).join('')}
+      <span class="small muted">加上自動提醒</span>${AUTO_KINDS.map(k => `<label class="chk small"><input type="checkbox" data-va="${k}"${V.au.has(k) ? ' checked' : ''}>${k}</label>`).join('')}` : '<span class="grow"></span><span class="small muted">看板：三個狀態全列，自動提醒放最右欄</span>');
+    box.querySelectorAll('[data-vs]').forEach(c => c.onchange = () => { if (c.checked) V.st.add(c.dataset.vs); else V.st.delete(c.dataset.vs); this.scBody(); });
+    box.querySelectorAll('[data-va]').forEach(c => c.onchange = () => { if (c.checked) V.au.add(c.dataset.va); else V.au.delete(c.dataset.va); this.scBody(); });
+  },
   today() { return Store.now().slice(0, 10); },
   personOf(on) { if (!on) return ''; if (on.type === 'policy') { const p = Store.data.policies[on.id]; return p ? p.holder : ''; } return on.id; },
   onLabel(on) { if (on.type === 'policy') { const p = Store.data.policies[on.id]; return p ? `保單 ${on.id}（${this.nm(p.holder)}）` : `保單 ${on.id}`; } return this.nm(on.id); },
@@ -116,6 +131,7 @@ Object.assign(App, {
         <details class="kinds"><summary>種類（${S.kinds.size}/${TASK_KINDS.length + AUTO_KINDS.length}）</summary><div class="pop">${[...TASK_KINDS, ...AUTO_KINDS].map(k => `<label class="chk"><input type="checkbox" data-sk="${k}"${S.kinds.has(k) ? ' checked' : ''}>${k}${AUTO_KINDS.includes(k) ? '<span class="muted">（自動）</span>' : ''}</label>`).join('')}</div></details>
         <span class="grow"></span><label class="chk small"><input type="checkbox" id="smask" checked>行事曆不含姓名</label><button class="ghost sm" id="sics" title="下載 .ics，匯入手機／電腦行事曆（會提前一天提醒）">匯出行事曆（.ics）</button></div>
       
+      <div class="bar" id="svf" style="margin:2px 0"></div>
       <div id="sbody"></div>
       <button class="fab" id="fab" title="新增排程">＋</button><div class="fabpanel" id="fabpanel" hidden><b class="small">新增排程</b><div id="sadd"></div></div>`;
     this.fabWire();
@@ -139,25 +155,32 @@ Object.assign(App, {
     };
   },
   scBody() {
-    const S = this.sc, box = $('#sbody'), today = this.today(), map = new Map();
+    const S = this.sc, box = $('#sbody'), today = this.today(), map = new Map(), V = this.scV();
     const end = SD.iso(SD.addDays(SD.parse(today), S.days));
-    const tasks = this.taskItems().filter(it => this.pass(it));
+    this.scVfRender();
+    // 排程（放進看板的）：非看板的看法依「看板狀態」勾選；自動提醒另外勾選，且受「種類」限制
+    let tasks = this.taskItems().filter(it => this.pass(it)), autoK = new Set(AUTO_KINDS.filter(k => S.kinds.has(k)));
+    if (V) { tasks = tasks.filter(it => V.st.has(it.status)); autoK = new Set([...autoK].filter(k => V.au.has(k))); }
     let autos = [];
     if (S.view === 'cal') {
       const [y, m] = S.month.split('-').map(Number), first = SD.iso(new Date(y, m - 1, 1)), last = SD.iso(new Date(y, m, 0));
-      autos = this.autos(first, last, new Set(AUTO_KINDS.filter(k => S.kinds.has(k)))).filter(it => this.pass(it));
-      return this.scCal(box, tasks.filter(t => t.date >= first && t.date <= last), autos, first, last, map);
+      autos = this.autos(first, last, autoK).filter(it => this.pass(it));
+      const soon = autoK.has('生日') ? this.autos(today, end, new Set(['生日'])).filter(it => this.pass(it)).sort((a, b) => a.date.localeCompare(b.date)) : null;
+      return this.scCal(box, tasks.filter(t => t.date >= first && t.date <= last), autos, first, last, map, soon);
     }
-    autos = this.autos(today, end, new Set(AUTO_KINDS.filter(k => S.kinds.has(k)))).filter(it => this.pass(it));
-    const keep = tasks.filter(it => it.status !== '完成' || it.date >= SD.iso(SD.addDays(SD.parse(today), -30)));
+    autos = this.autos(today, end, autoK).filter(it => this.pass(it));
+    const keep = S.view === 'board' || S.view === 'list' ? tasks.filter(it => it.status !== '完成' || it.date >= SD.iso(SD.addDays(SD.parse(today), -30))) : tasks;
     [...keep, ...autos].forEach(it => map.set(it.key, it));
     if (S.view === 'board') this.scBoard(box, keep, autos);
-    else if (S.view === 'area') this.scArea(box, keep.filter(it => it.status !== '完成'), autos);
-    else if (S.view === 'map') this.scMap(box, keep.filter(it => it.status !== '完成'), autos, map);
+    else if (S.view === 'area') this.scArea(box, keep, autos);
+    else if (S.view === 'map') this.scMap(box, keep, autos, map);
     else this.scList(box, keep, autos);
     this.bindItems(box, map);
   },
 
+  scPhone(it) { const p = Store.data.persons[this.personOf(it.on)], sp = p && Model.phonesSplit(p); return sp ? (sp.mobiles[0] || sp.homes[0] || (p.workPhones || [])[0] || '') : ''; },
+  scPlace(it) { const p = Store.data.persons[this.personOf(it.on)], a = p && (p.addrs || [])[0], m = a && /^(.{2,3}[市縣])(.{1,3}?[區鄉鎮市])/.exec(a); return m ? m[1] + m[2] : ''; },
+  age1(it) { const p = Store.data.persons[it.on.id], b = p && SD.parse(p.birth); return b ? `滿 ${SD.parse(it.date).getFullYear() - b.getFullYear()} 歲` : ''; },
   scCard(it) {
     const od = !it.auto && it.status !== '完成' && it.date < this.today();
     return `<div class="kcard${od ? ' od' : ''}${it.auto ? ' auto' : ''}"><div class="small muted"><span class="tag">${E(it.kind)}</span> ${E(it.date)}（${E(this.when(it.date))}）</div>
@@ -171,10 +194,10 @@ Object.assign(App, {
       <p class="muted small">卡片上的 ◀ ▶ 可改狀態；自動提醒由資料推算，實際以公司通知與條款為準。</p>`;
   },
   scList(box, tasks, autos) {
-    const all = [...tasks, ...autos].sort((a, b) => a.date.localeCompare(b.date)), CAP = 300;
-    box.innerHTML = `<div class="tablewrap"><table><thead><tr><th>日期</th><th>種類</th><th>內容</th><th>對象</th><th>狀態</th><th></th></tr></thead><tbody>${
+    const all = [...tasks, ...autos].sort((a, b) => a.date.localeCompare(b.date)), CAP = 500;
+    box.innerHTML = `<div class="tablewrap"><table><thead><tr><th>日期</th><th>種類</th><th>內容</th><th>對象</th><th>電話</th><th>地區</th><th>狀態</th><th></th></tr></thead><tbody>${
       all.slice(0, CAP).map(it => `<tr${!it.auto && it.status !== '完成' && it.date < this.today() ? ' class="flag"' : ''}><td>${E(it.date)} <span class="muted small">${E(this.when(it.date))}</span></td><td><span class="tag">${E(it.kind)}</span></td>
-        <td>${E(it.title)}${it.note ? ` <span class="muted small">${E(it.note)}</span>` : ''}</td><td>${this.onLink(it.on)}</td><td>${it.auto ? '<span class="muted small">自動</span>' : E(it.status)}</td><td class="nowrap">${this.rowActions(it)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">沒有項目</td></tr>'}</tbody></table></div>${all.length > CAP ? `<p class="muted small">只顯示前 ${CAP} 筆，共 ${all.length} 筆</p>` : ''}`;
+        <td>${E(it.title)}${it.note ? ` <span class="muted small">${E(it.note)}</span>` : ''}</td><td>${this.onLink(it.on)}</td><td class="small nowrap">${E(this.scPhone(it))}</td><td class="small nowrap">${E(this.scPlace(it))}</td><td>${it.auto ? '<span class="muted small">自動</span>' : E(it.status)}</td><td class="nowrap">${this.rowActions(it)}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">沒有項目</td></tr>'}</tbody></table></div>${all.length > CAP ? `<p class="muted small">只顯示前 ${CAP} 筆，共 ${all.length} 筆</p>` : ''}`;
   },
   scArea(box, tasks, autos) {
     const D = Store.data, G = {};
@@ -211,7 +234,7 @@ Object.assign(App, {
     $('#sma').onchange = e => { this.mp.approx = e.target.checked; this.scBody(); };
     const x = $('#smx'); if (x) x.onclick = () => { S.mapSel = ''; this.scBody(); };
   },
-  scCal(box, tasks, autos, first, last, map) {
+  scCal(box, tasks, autos, first, last, map, soon) {
     const S = this.sc, [y, m] = S.month.split('-').map(Number), all = [...tasks, ...autos], by = {};
     all.forEach(it => { map.set(it.key, it); (by[it.date] || (by[it.date] = [])).push(it); });
     const lead = new Date(y, m - 1, 1).getDay(), n = new Date(y, m, 0).getDate(), cells = [];
@@ -223,7 +246,8 @@ Object.assign(App, {
     const sel = S.day && by[S.day] ? by[S.day] : [];
     box.innerHTML = `<div class="bar"><button class="ghost sm" id="cprev">◀</button><b>${y} 年 ${m} 月</b><button class="ghost sm" id="cnext">▶</button><button class="ghost sm" id="ctoday">本月</button><span class="muted small">點日期可看當天、並預填新增排程的日期</span></div>
       <div class="cal">${['日', '一', '二', '三', '四', '五', '六'].map(w => `<div class="cw">${w}</div>`).join('')}${cells.join('')}</div>
-      ${S.day ? `<div class="sectitle" style="margin-top:12px">${E(S.day)}（${sel.length} 筆）</div><div class="kgrid">${sel.map(it => this.scCard(it)).join('') || '<p class="muted small">這天沒有項目</p>'}</div>` : ''}`;
+      ${S.day ? `<div class="sectitle" style="margin-top:12px">${E(S.day)}（${sel.length} 筆）</div><div class="kgrid">${sel.map(it => this.scCard(it)).join('') || '<p class="muted small">這天沒有項目</p>'}</div>` : ''}
+      ${soon ? `<div class="sectitle" style="margin-top:12px">近 ${S.days} 天生日（${soon.length} 位）</div>${soon.length ? `<div class="tablewrap"><table><tbody>${soon.slice(0, 60).map(it => { soon.forEach(x => map.set(x.key, x)); return `<tr><td class="nowrap">${E(it.date)} <span class="muted small">${E(this.when(it.date))}</span></td><td>${this.onLink(it.on)}</td><td class="small muted">${E(this.age1(it))}</td><td class="nowrap">${this.rowActions(it)}</td></tr>`; }).join('')}</tbody></table></div>${soon.length > 60 ? `<p class="muted small">還有 ${soon.length - 60} 位，請縮小範圍</p>` : ''}` : '<p class="muted small">這段期間沒有</p>'}` : ''}`;
     const go = dm => { const d = new Date(y, m - 1 + dm, 1); S.month = SD.iso(d).slice(0, 7); S.day = ''; this.scBody(); };
     $('#cprev').onclick = () => go(-1); $('#cnext').onclick = () => go(1);
     $('#ctoday').onclick = () => { S.month = this.today().slice(0, 7); S.day = ''; this.scBody(); };

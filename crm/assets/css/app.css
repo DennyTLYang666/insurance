@@ -321,3 +321,4 @@ nav#nav button .ic{display:none;width:22px;height:22px;fill:none;stroke:currentC
   .sttool .stemp{grid-column:1/-1}
   .stmodal .pm-card{max-height:80dvh}
 }
+.arow{padding:4px 0;border-bottom:1px dashed var(--line)}.arow:last-of-type{border-bottom:0}.achg{margin:4px 0 6px;background:#FFFBF0;border:1px solid #F0DDB0}.ahist{margin-top:6px}.chip.bad{background:#FDE8E4;color:#8A2A1B}

@@ -103,7 +103,7 @@ Object.assign(App, {
     const age = p => Model.age(p.birth), band = p => this.bandOf(age(p));
     const pct = p => { const c = Model.completeness(p).pct; return c === 100 ? '100%（四項齊全）' : c >= 75 ? '75%' : c >= 50 ? '50%' : '25% 以下'; };
     const miss = p => { const m = Model.completeness(p).missing; return m.length ? m.map(x => '缺' + x) : ['四項齊全']; };
-    const contact = p => { const sp = Model.phonesSplit(p), a = []; if (sp.mobiles.length) a.push('手機'); if (sp.homes.length) a.push('市話／其他'); if ((p.others || []).length) a.push('Email等'); ['line', 'wechat', 'fb', 'ig'].forEach(k => { if (p[k]) a.push({ line: 'LINE', wechat: 'WeChat', fb: 'FB', ig: 'IG' }[k]); }); return a.length ? a : ['沒有任何連絡方式']; };
+    const contact = p => { const sp = Model.phonesSplit(p), a = []; if (sp.mobiles.length) a.push('手機'); if (sp.homes.length) a.push('市話／其他'); if ((p.workPhones || []).length) a.push('公司電話'); if ((p.others || []).length) a.push('Email等'); ['line', 'wechat', 'fb', 'ig'].forEach(k => { if (p[k]) a.push({ line: 'LINE', wechat: 'WeChat', fb: 'FB', ig: 'IG' }[k]); }); return a.length ? a : ['沒有任何連絡方式']; };
     const kinds = p => { if (!cov) return null; const act = R(p.id).insured.map(n => D.policies[n]).filter(o => Coverage.inForce(o.status)); return act.length ? [...new Set(act.flatMap(o => (o.items || []).map(i => Coverage.kindOf(i.name))))] : ['沒有有效保單']; };
     const evt = () => this.evtMap();
     const money = id => (R(id).holder || []).map(n => D.policies[n]).filter(o => cov && Coverage.inForce(o.status)).reduce((a, o) => { const m = this.polMoney(o); return { amt: a.amt + (m.amt || 0), prem: a.prem + (m.prem || 0), hasP: a.hasP || m.prem != null }; }, { amt: 0, prem: 0, hasP: false });
@@ -127,7 +127,12 @@ Object.assign(App, {
       bst: { k: 'bst', g: '資料', name: '生日狀態', tip: '不完整（遮罩補值）＝備註只有部分日期，月或日以 1 代入，是估計值', f: p => Model.birthState(p), sort: ['完整', '不完整（遮罩補值）', '格式錯誤', '僅遮罩', '未填'] },
       note: { k: 'note', g: '資料', name: '備註', f: p => (p.note || '').trim() ? '有備註' : '沒有備註' },
       notemask: { k: 'notemask', g: '資料', name: '備註含遮罩值', tip: '備註裡有被星號遮住的身分證或生日，還沒整理進欄位的', f: p => { if (!(p.note || '').trim()) return '沒有備註'; const m = Model.maskScan(p.note); return (m.ids.length && !p.idMask && Model.isTemp(p.id)) || ((m.births.length || m.maybe.length) && !p.birthMask && !p.birth) ? '有，尚未整理' : '沒有（或已整理）'; } },
-      contact: { k: 'contact', g: '資料', name: '連絡方式', multi: 1, f: contact },
+      contact: { k: 'contact', g: '連絡', name: '連絡方式（全部）', tip: '手機、市話、Email、LINE 等；可複選，找「沒有任何連絡方式」的人', multi: 1, f: contact },
+      hasmob: { k: 'hasmob', g: '連絡', name: '手機', tip: '09 開頭的 10 碼號碼（含 +886）', f: p => Model.phonesSplit(p).mobiles.length ? '有手機' : '沒有手機', sort: ['有手機', '沒有手機'] },
+      hashome: { k: 'hashome', g: '連絡', name: '市話', tip: '不是手機格式的號碼都算（含分機、其他）', f: p => Model.phonesSplit(p).homes.length ? '有市話' : '沒有市話', sort: ['有市話', '沒有市話'] },
+      haswork: { k: 'haswork', g: '連絡', name: '公司電話', f: p => (p.workPhones || []).length ? '有公司電話' : '沒有公司電話', sort: ['有公司電話', '沒有公司電話'] },
+      hasline: { k: 'hasline', g: '連絡', name: 'LINE', f: p => p.line ? '有 LINE' : '沒有 LINE', sort: ['有 LINE', '沒有 LINE'] },
+      hasmail: { k: 'hasmail', g: '連絡', name: 'Email／其他', tip: '「其他連絡方式」欄有填的', f: p => (p.others || []).length ? '有' : '沒有', sort: ['有', '沒有'] },
       src: { k: 'src', g: '資料', name: '來源', f: p => p.source || '未填' },
       grade: { k: 'grade', g: '職業', name: '職業等級', tip: '被保險人的核保資料', f: p => p.occGrade || '未填', sort: 'label' },
       occ: { k: 'occ', g: '職業', name: '職業', multi: 1, f: p => { const a = Model.jobsOf(p).map(j => j.occupation).filter(Boolean); return a.length ? [...new Set(a)] : ['未填']; } },
@@ -147,14 +152,14 @@ Object.assign(App, {
       fam: { k: 'fam', g: '家庭', name: '家庭歸屬', f: p => fam.has(p.id) ? '已加入家庭' : '還沒有家庭' },
     };
     const byScope = {
-      cust: ['role', 'gender', 'gsrc', 'age', 'area', 'circle', 'li', 'hasgeo', 'grade', 'occ', 'src', 'pct', 'miss', 'contact', 'nh', 'fam'],
-      holder: ['gender', 'age', 'area', 'circle', 'li', 'hasgeo', 'src', 'occ', 'pct', 'miss', 'contact', 'nh', 'owner', 'fam'],
+      cust: ['role', 'gender', 'gsrc', 'age', 'area', 'circle', 'li', 'hasgeo', 'grade', 'occ', 'src', 'pct', 'miss', 'hasmob', 'hashome', 'hasline', 'contact', 'nh', 'fam'],
+      holder: ['gender', 'age', 'area', 'circle', 'li', 'hasgeo', 'src', 'occ', 'pct', 'miss', 'hasmob', 'hashome', 'hasline', 'contact', 'nh', 'owner', 'fam'],
       insured: ['gender', 'gsrc', 'age', 'grade', 'occ', 'area', 'circle', 'li', 'hasgeo', 'ni', 'kinds', 'pct', 'miss', 'fam'],
       bene: ['stub', 'alsoH', 'gender', 'age', 'area', 'nb', 'pct', 'miss', 'fam'],
     };
     ['cust', 'holder', 'insured', 'bene'].forEach(k => { byScope[k] = [...byScope[k], 'city', 'bmonth', 'minor', ...(k === 'cust' || k === 'holder' ? ['nact', 'tenure'] : []), ...(k === 'bene' ? ['hasgeo'] : []), 'idst', 'bst', 'note'].filter((x, i, a) => a.indexOf(x) === i); });
     // 篩選用：所有「人」的項目，依分類排好（不分範圍）
-    byScope.gp = ['gender', 'gsrc', 'age', 'bmonth', 'minor', 'evt', 'city', 'area', 'road', 'li', 'circle', 'hasgeo', 'pct', 'miss', 'idst', 'bst', 'note', 'notemask', 'contact', 'src', 'grade', 'occ', 'comp', 'role', 'alsoH', 'nh', 'ni', 'nb', 'nact', 'kinds', 'hamt', 'hprem', 'stub', 'owner', 'fam'];
+    byScope.gp = ['gender', 'gsrc', 'age', 'bmonth', 'minor', 'evt', 'city', 'area', 'road', 'li', 'circle', 'hasgeo', 'pct', 'miss', 'idst', 'bst', 'note', 'notemask', 'hasmob', 'hashome', 'haswork', 'hasline', 'hasmail', 'contact', 'src', 'grade', 'occ', 'comp', 'role', 'alsoH', 'nh', 'ni', 'nb', 'nact', 'kinds', 'hamt', 'hprem', 'stub', 'owner', 'fam'];
     if (byScope[scope]) return byScope[scope].map(k => P[k]);
     if (scope === 'family') {
       const mem = g => g.members.map(m => D.persons[m.id]).filter(Boolean), lead = g => { const m = g.members.find(x => x.role === '戶長') || g.members[0]; return m ? D.persons[m.id] : null; };
