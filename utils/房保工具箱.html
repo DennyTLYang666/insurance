@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>房保工具箱</title>
+<style>
+:root{--bg:#eef2f5;--cd:#fff;--tx:#14232b;--mu:#62727c;--bd:#d9e1e6;--re:#1f5fbf;--in:#0f7a6b;--ta:#b4540a;--hi:#e8eef4;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10181d;--cd:#192329;--tx:#e8eef1;--mu:#93a3ad;--bd:#2a3841;--re:#6fa3f0;--in:#4cc2ae;--ta:#f0a35e;--hi:#22303a;color-scheme:dark}}
+:root[data-theme=dark]{--ta:#f0a35e;--bg:#10181d;--cd:#192329;--tx:#e8eef1;--mu:#93a3ad;--bd:#2a3841;--re:#6fa3f0;--in:#4cc2ae;--hi:#22303a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+#app{max-width:560px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:26px;margin:8px 0 2px;letter-spacing:.02em}
+h2{font-size:21px;margin:6px 0 14px}
+h3{font-size:15px;margin:18px 0 6px;color:var(--mu)}
+.sub,.fine{color:var(--mu);font-size:13px;margin:0 0 16px}
+.fine{margin:18px 0 0}
+.tabs{display:flex;gap:6px;margin-bottom:14px}
+.tabs button{flex:1;min-height:44px;border:1px solid var(--bd);background:var(--cd);color:var(--tx);border-radius:10px;font:inherit;font-size:14px;padding:0 2px}
+.tabs button.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.list{display:flex;flex-direction:column;gap:8px}
+.row{display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 14px;background:var(--cd);border:1px solid var(--bd);border-left:5px solid var(--c);border-radius:10px;color:inherit;text-decoration:none}
+.row.re{--c:var(--re)}.row.in{--c:var(--in)}.row.ta{--c:var(--ta)}
+.row b{font-size:24px;width:30px;text-align:center}
+.row span{display:block;font-weight:600}
+.row small{display:block;color:var(--mu);font-size:13px;line-height:1.35}
+.back{display:inline-block;min-height:44px;line-height:44px;color:var(--mu);text-decoration:none}
+.res{background:var(--cd);border:1px solid var(--bd);border-top:5px solid var(--c);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.res small{color:var(--mu)}
+.res strong{display:block;font-size:32px;line-height:1.2;font-variant-numeric:tabular-nums;margin-bottom:6px}
+dl{margin:0;display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:14px}
+dt{color:var(--mu)}dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.note{margin:10px 0 0;padding-top:8px;border-top:1px dashed var(--bd);color:var(--mu);font-size:13px}
+.seg{display:flex;gap:6px;margin:0 0 12px}.seg button{flex:1;min-height:40px;border:1px solid var(--bd);background:var(--cd);color:var(--tx);border-radius:10px;font:inherit;font-size:14px}.seg button.on{background:var(--c);color:var(--bg);border-color:var(--c)}
+.hd{grid-column:1/-1;margin:10px 0 0;font-size:15px;color:var(--c)}.st{margin:10px 0 0;padding-left:20px;font-size:14px}.st li{margin:3px 0}.say{margin:10px 0 0;padding:10px 12px;background:var(--hi);border-radius:8px;font-size:14px}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mu)}
+.form label:has(select){grid-column:1/-1}
+.fld{display:flex;align-items:center;background:var(--cd);border:1px solid var(--bd);border-radius:10px;padding-right:10px}
+.fld:focus-within{border-color:var(--c);outline:2px solid var(--c);outline-offset:1px}
+.fld i{font-style:normal;color:var(--mu);font-size:14px}
+input[type=number],select{width:100%;min-height:48px;border:0;background:transparent;color:var(--tx);font:inherit;font-size:18px;padding:0 10px;min-width:0}
+select{border:1px solid var(--bd);background:var(--cd);border-radius:10px;font-size:16px}
+.ck{display:flex;gap:12px;align-items:flex-start;min-height:48px;padding:10px 12px;margin-bottom:6px;background:var(--cd);border:1px solid var(--bd);border-radius:10px;color:var(--tx);font-size:15px}
+.ck input{width:22px;height:22px;margin-top:2px;accent-color:var(--c);flex:none}
+.re{--c:var(--re)}.in{--c:var(--in)}.ta{--c:var(--ta)}
+</style></head><body><main id="app"></main>
+<script>
+const $=s=>document.querySelector(s),app=$('#app');
+const N=(x,d=0)=>isFinite(x)?x.toLocaleString('zh-TW',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
+const Y=x=>'$'+N(x),W=x=>N(x,2)+' 萬';
+const pm=(b,r,k)=>r?b*r/(1-Math.pow(1+r,-k)):b/k;
+const L=[[10,0],[15,.005],[25,.065],[35,.175],[45,.335],[55,.545]],lv=(X,u)=>{const k=X/u;return k<=1?0:k<=6?1:k<=11?2:k<=16?3:k<=21?4:5},gt=(X,u)=>{const[r,d]=L[lv(X,u)];return X*r/1e3-u*d};
+const AD={
+ltx:{f:[['#','① 土地資料'],['p','公告地價',60000,'元/㎡'],['a','土地面積',30,'坪'],['q','持分',100,'%'],['k','申報地價占公告地價',80,'%'],['#','② 這塊地怎麼使用？'],['z','用途',0,'',['自住（設籍居住、無出租營業、全國僅一處）','一般用地（出租、營業、投資、空置）','公共設施保留地','工廠、停車場等事業直接使用']],['t','土地位置',0,'',['都市土地','非都市土地']],['#','③ 累進課稅（一般用地才會影響）'],['u','縣市累進起點地價',500,'萬'],['o','同縣市其他一般用地地價',0,'萬']],
+c:v=>{const m=v.a*3.3058*v.q/100,X=m*v.p*v.k/100,u=(v.u||1)*1e4,o=v.o*1e4,lim=v.t?700:300,S=v.z==0&&m?X*Math.min(m,lim)/m:0,Gn=v.z<2?X-S:0,fx=v.z==2?X*.006:v.z==3?X*.01:0,gI=G=>G?gt(G+o,u)-gt(o,u):0,tax=S*.002+fx+gI(Gn),alt=gI(X),st=['申報地價 ＝ 公告地價 × '+v.k+'% × 持有面積 '+N(m,1)+' ㎡ ＝ '+Y(X)];
+if(v.z==0)st.push('自用住宅 2‰，面積上限 '+lim+' ㎡：'+(m>lim?'超過 '+N(m-lim,1)+' ㎡ 的部分改按一般用地':'面積在限內，全部適用 2‰'));
+if(v.z==1)st.push('一般用地：同縣市所有一般用地合併計算，超過累進起點才進入較高級距');
+if(v.z==2)st.push('公共設施保留地 6‰（保留期間供建築使用者可申請 2‰）');
+if(v.z==3)st.push('事業直接使用之土地 10‰');
+if(Gn){const G=Gn+o;st.push('一般用地合併 '+Y(G)+'，為累進起點的 '+N(G/u,2)+' 倍 → 第 '+(lv(G,u)+1)+' 級（'+L[lv(G,u)][0]+'‰）')}
+return{m:['年地價稅',Y(tax)],r:[['課稅地價（申報地價）',Y(X)],['平均稅率',N(tax/X*1e3,2)+'‰'],['若全按一般用地',Y(alt)],['優惠省下',Y(alt-tax)]],st,say:'這塊地課稅地價約 '+N(X/1e4,0)+' 萬，'+(v.z==0?'符合自住的話，每年地價稅約 '+Y(tax)+'，比一般用地省 '+Y(alt-tax)+'。':'每年地價稅約 '+Y(tax)+'。')+'自住優惠要在每年 9/22 前申請，買賣或繼承後須由新所有權人重新申請。',note:'公告地價與累進起點請向當地地方稅務局查詢；未申報時以公告地價 80% 計，可在 80–120% 間申報。累進起點每縣市不同，例如彰化 115 年為 96.5 萬、新竹市 580.8 萬。'}}},
+hst:{f:[['#','① 房屋評定現值（已有稅單可直接用簡易模式）'],['p','房屋標準單價',6000,'元/㎡'],['a','房屋面積',30,'坪'],['d','每年折舊率',1,'%'],['y','屋齡',15,'年'],['l','路段率',100,'%'],['#','② 用途與稅率'],['z','房屋使用情形',0,'',['自住 1.2%（設籍居住，全國 3 戶內）','全國單一自住且現值達標 1.0%','公益出租人、社會住宅 1.2%','其他（出租、空屋等），自訂稅率']],['r','自訂稅率',3.2,'%']],
+c:v=>{const h=v.p*v.a*3.3058*Math.max(0,1-v.d*v.y/100)*v.l/100,rt=[1.2,1,1.2,v.r][v.z],t=h*rt/100;
+return{m:['年房屋稅',Y(t)],r:[['房屋評定現值',Y(h)],['適用稅率',rt+'%'],['每月約',Y(t/12)],['若按自訂稅率 '+v.r+'% 多繳',Y(h*v.r/100-t)]],st:['房屋現值 ＝ 標準單價 × 面積 '+N(v.a*3.3058,1)+' ㎡ × (1 − 折舊 '+N(v.d*v.y,1)+'%) × 路段率 '+v.l+'%','稅率：'+['自住須辦竣戶籍登記，每年 3/22 前申請','全國單一自住，且現值低於各縣市公告門檻','公益出租人或社宅，經主管機關認定','非自住稅率依縣市與持有戶數，常見 2.6–4.8%，請自行填入'][v.z]],say:'房屋現值約 '+N(h/1e4,0)+' 萬，這個用途每年房屋稅約 '+Y(t)+'（月均 '+Y(t/12)+'）。自住要辦戶籍並在 3/22 前申請，買賣雙方通常約定依持有日數分攤當年度稅額。',note:'標準單價、折舊率（依構造別）與路段率由各縣市公告，預設值僅供示意，請以稅籍資料為準。'}}},
+loan:{f:[['#','① 貸款條件'],['a','貸款金額',1000,'萬'],['y','年期',30,'年'],['g','寬限期',2,'年'],['#','② 兩段式利率'],['r1','前段利率',2,'%'],['n1','前段期間',3,'年'],['r2','後段利率',2.4,'%'],['#','③ 其他成本'],['fee','開辦費、手續費',3,'萬']],
+c:v=>{let B=v.a*1e4,ti=0;const n=v.y*12,g=Math.min(v.g*12,n-1),n1=v.n1*12,P={};for(let i=1;i<=n;i++){const r=(i<=n1?v.r1:v.r2)/1200,p=i<=g?B*r:pm(B,r,n-i+1),it=B*r;B-=p-it;ti+=it;P[i]=p}
+const b=P[g+1],c=P[Math.min(n1+1,n)];return{m:['首期月付',Y(P[1])],r:[g?['寬限期結束後月付',Y(b)]:0,['利率調整後首期月付',Y(c)],['最後一期月付',Y(P[n])],['總利息',Y(ti)],['利息＋開辦費總成本',Y(ti+v.fee*1e4)]],st:['前 '+v.n1+' 年利率 '+v.r1+'%，之後 '+v.r2+'%','前 '+v.g+' 年寬限期只繳利息，之後本息平均攤還，利率調整時重新攤算'],say:'前期每月約 '+Y(P[1])+(g?'，寬限期後約 '+Y(b):'')+'，利率調整後約 '+Y(c)+'；整筆貸款利息加費用約 '+N((ti+v.fee*1e4)/1e4,1)+' 萬。'}}},
+cgt:{f:[['#','① 交易金額'],['p','售價',2500,'萬'],['c','取得成本',1800,'萬'],['o','仲介、修繕、土增稅等費用',100,'萬'],['y','持有年數',4,'年'],['#','② 自住優惠條件檢查（須全部符合）'],['h','本人、配偶或未成年子女設籍並居住滿 6 年',0,'',['是','否']],['e','出售前 6 年內有出租或營業',0,'',['沒有','有']],['u','6 年內已用過自住優惠',0,'',['沒有','用過']],['i','是否 5 年內非自願出售',0,'',['否','是']]],
+c:v=>{const gn=v.p-v.c-v.o,ok=v.h==0&&v.e==0&&v.u==0&&v.y>=6,nr=v.i==1&&v.y<5?20:v.y<=2?45:v.y<=5?35:v.y<=10?20:15,tS=Math.max(0,gn-400)*.1,tN=Math.max(0,gn)*nr/100,t=ok?tS:tN,k=x=>x?'✔ ':'✘ ';
+return{m:['應納房地合一稅',W(t)],r:[['課稅所得',W(gn)],['適用稅率',ok?'自住 10%（免稅額 400 萬）':nr+'%'],['符合自住時的稅額',W(tS)],['一般稅率的稅額',W(tN)]],st:[k(v.h==0)+'設籍並居住滿 6 年',k(v.y>=6)+'持有年數 '+v.y+' 年（需滿 6 年）',k(v.e==0)+'6 年內無出租或營業',k(v.u==0)+'6 年內未用過自住優惠','一般稅率：2 年內 45%、2–5 年 35%、5–10 年 20%、10 年以上 15%'],say:ok?'符合自住條件，這次所得約 '+N(gn,0)+' 萬，扣掉 400 萬免稅額後，稅約 '+W(tS)+'。':'目前不符自住優惠，按 '+nr+'% 稅約 '+W(tN)+'；若符合自住條件約 '+W(tS)+'，差 '+W(tN-tS)+'。',note:'若只賣部分持分，400 萬免稅額按持分比例縮減；實際以國稅局核定為準。'}}}
+};
+const T=[
+{id:'loan',a:AD.loan,g:'re',ic:'🏦',n:'貸款試算',d:'房貸、信貸、車貸，可設寬限期',
+f:[['a','貸款金額',1000,'萬'],['r','年利率',2.3,'%'],['y','年期',30,'年'],['g','寬限期',0,'年'],['t','還款方式',0,'',['本息平均攤還','本金平均攤還','只繳利息、到期還本']]],
+c:v=>{const P=v.a*1e4,r=v.r/1200,n=v.y*12,g=Math.min(v.g*12,n-1),m=n-g,gi=P*r*g;
+if(v.t==2)return{m:['每月利息',Y(P*r)],r:[['總利息',Y(P*r*n)],['到期一次還本',Y(P)]]};
+if(v.t==1){const q=P/m,ti=gi+P*r*(m+1)/2;return{m:['首期月付',Y(q+P*r)],r:[g?['寬限期月付',Y(P*r)]:0,['末期月付',Y(q*(1+r))],['總利息',Y(ti)],['總還款',Y(P+ti)]]}}
+const p=pm(P,r,m),ti=gi+p*m-P;
+return{m:['每月還款',Y(p)],r:[g?['寬限期月付（只繳息）',Y(P*r)]:0,['總利息',Y(ti)],['總還款',Y(P+ti)],['利息占本金',N(ti/P*100,1)+'%']]}}},
+{id:'afford',g:'re',ic:'🧭',n:'買得起多少',d:'由收入反推可貸額與可買總價',
+f:[['i','月收入',100000,'元'],['p','月付占收入',30,'%'],['d','自備款',300,'萬'],['r','年利率',2.3,'%'],['y','年期',30,'年']],
+c:v=>{const M=v.i*v.p/100,r=v.r/1200,L=r?M*(1-Math.pow(1+r,-v.y*12))/r:M*v.y*12,t=L/1e4+v.d;
+return{m:['可買總價（約）',W(t)],r:[['每月可還款',Y(M)],['可貸金額',W(L/1e4)],['貸款成數',N(L/1e4/t*100,1)+'%']],note:'月付建議不超過月收入 1/3，並預留稅費、裝潢與緊急預備金。'}}},
+{id:'prepay',g:'re',ic:'⏩',n:'提前還款',d:'縮短年限或降低月付，各省多少利息',
+f:[['b','剩餘本金',800,'萬'],['r','年利率',2.3,'%'],['n','剩餘期數',300,'月'],['x','提前還款',100,'萬']],
+c:v=>{const r=v.r/1200,B=v.b*1e4,B2=B-v.x*1e4,P=pm(B,r,v.n),oi=P*v.n-B;let k=0,ai=oi;
+if(B2>0){k=r?Math.log(P/(P-B2*r))/Math.log(1+r):B2/P;ai=P*k-B2}else k=0;
+const P2=B2>0?pm(B2,r,v.n):0,bi=P2*v.n-B2;
+return{m:['最多可省利息（方案A）',Y(oi-ai)],r:[['原月付',Y(P)],['方案A：月付不變，剩餘',N(k)+' 個月'],['方案B：期數不變，月付降為',Y(P2)],['方案B 省利息',Y(oi-bi)]],note:'提前還款前請確認合約有無綁約期與違約金。'}}},
+{id:'buy',g:'re',ic:'🧾',n:'買屋需備現金',d:'頭期款＋契稅、印花稅、仲介、代書',
+f:[['p','成交價',2000,'萬'],['c','貸款成數',80,'%'],['b','建物價格',800,'萬'],['h','房屋評定現值',150,'萬'],['f','買方仲介費',1,'%'],['s','代書費',2,'萬']],
+c:v=>{const L=v.p*v.c/100,q=v.h*.06,st=v.b*.001,ag=v.p*v.f/100,se=L*1.2*.001,tx=q+st+ag+v.s+se;
+return{m:['購屋需備現金（約）',W(v.p-L+tx)],r:[['頭期款',W(v.p-L)],['契稅 6%',W(q)],['印花稅 0.1%',W(st)],['仲介費',W(ag)],['代書費',W(v.s)],['抵押設定規費（約）',W(se)],['稅費合計',W(tx)]],note:'契稅依房屋評定現值計；設定規費以貸款額 1.2 倍、0.1% 估算。費率可依實際調整成交價與費用。'}}},
+{id:'sell',g:'re',ic:'💰',n:'賣屋實拿多少',d:'房地合一稅、仲介費後的現金',
+f:[['p','售價',2500,'萬'],['c','取得成本',1800,'萬'],['y','持有年數',4,'年'],['f','賣方仲介費',4,'%'],['o','土增稅等其他費用',60,'萬'],['l','貸款餘額',1000,'萬'],['z','身分',0,'',['非自住（依持有年限課稅）','自住（本人／配偶／未成年子女設籍居住滿 6 年，免稅額 400 萬）']]],
+c:v=>{const ag=v.p*v.f/100,gn=v.p-v.c-ag-v.o,self=v.z==1&&v.y>=6,rt=self?10:v.y<=2?45:v.y<=5?35:v.y<=10?20:15,tax=Math.max(0,gn-(self?400:0))*rt/100,net=v.p-ag-v.o-tax;
+return{m:['賣屋實拿現金',W(net-v.l)],r:[['課稅所得',W(gn)],['房地合一稅（'+rt+'%）',W(tax)],['仲介費',W(ag)],['淨售款（未扣貸款）',W(net)]],note:'以 2016 年後取得之房地估算；個人持有 2 年內 45%、2–5 年 35%、5–10 年 20%、10 年以上 15%，實際以國稅局核定為準。'+(v.z==1&&!self?'未滿 6 年，已改依持有年限稅率計算。':'')}}},
+{id:'yield',g:'re',ic:'📈',n:'租金投報率',d:'毛／淨投報率與回本年數',
+f:[['p','總價',2000,'萬'],['r','月租金',30000,'元'],['c','年持有成本',40000,'元'],['v','每年空置',1,'月']],
+c:v=>{const I=v.r*(12-v.v)-v.c;return{m:['淨投報率',N(I/(v.p*1e4)*100,2)+'%'],r:[['毛投報率',N(v.r*12/(v.p*1e4)*100,2)+'%'],['年淨租金',Y(I)],['回本年數',N(v.p*1e4/I,1)+' 年']],note:'持有成本含房屋稅、地價稅、管理費與修繕；可與定存、房貸利率比較。'}}},
+{id:'unit',g:'re',ic:'📐',n:'實價單價換算',d:'扣車位、公設後的真實每坪價格',
+f:[['p','總價',2000,'萬'],['a','登記總坪數',40,'坪'],['g','公設比',33,'%'],['k','車位價格',200,'萬'],['q','車位坪數',10,'坪']],
+c:v=>{const m=v.a-v.q,u=m*(1-v.g/100);return{m:['實用坪單價',W((v.p-v.k)/u)+'／坪'],r:[['含車位登記單價',W(v.p/v.a)+'／坪'],['扣車位單價',W((v.p-v.k)/m)+'／坪'],['實用坪數',N(u,2)+' 坪'],['實用面積',N(u*3.3058,1)+' ㎡']],note:'公設比以不含車位的登記坪數計算。'}}},
+{id:'cgt',a:AD.cgt,g:'ta',ic:'📊',n:'房地合一稅',d:'賣房獲利要課多少稅，含自住優惠',
+f:[['p','售價',2500,'萬'],['c','取得成本',1800,'萬'],['o','仲介、修繕、土增稅等費用',100,'萬'],['y','持有年數',4,'年'],['z','適用情形',0,'',['一般（依持有年限）','自住（符合 6 年條件，免稅額 400 萬）','5 年內非自願出售（20%）']]],
+c:v=>{const gn=v.p-v.c-v.o,s=v.z==1&&v.y>=6,rt=s?10:v.z==2&&v.y<5?20:v.y<=2?45:v.y<=5?35:v.y<=10?20:15,tx=Math.max(0,gn-(s?400:0))*rt/100;
+return{m:['應納房地合一稅',W(tx)],r:[['課稅所得',W(gn)],['適用稅率',rt+'%'],['稅後獲利',W(gn-tx)]],note:'自住須同時符合：本人、配偶或未成年子女設籍並居住滿 6 年；出售前 6 年內無出租或營業；6 年內僅用過一次。若只賣部分持分，免稅額按比例縮減。'+(v.z==1&&!s?'目前未滿 6 年，已改依持有年限計算。':'')}}},
+{id:'lvt',g:'ta',ic:'🌏',n:'土地增值稅',d:'土地漲價部分，含自用 10% 與長期減徵',
+f:[['c','申報移轉現值',800,'萬'],['o','前次移轉現值（含物價調整）',500,'萬'],['e','改良費、重劃負擔等',20,'萬'],['y','土地持有年數',12,'年'],['z','適用稅率',0,'',['一般稅率（20／30／40%）','自用住宅優惠 10%']]],
+c:v=>{const D=v.c-v.o-v.e;if(D<=0)return{m:['應納土增稅',W(0)],r:[['漲價總數額',W(D)]]};let t;
+if(v.z==1)t=D*.1;else{const q=D/v.o;t=q<1?D*.2:q<2?D*.3-v.o*.1:D*.4-v.o*.3;const r=v.y>=40?.4:v.y>=30?.3:v.y>=20?.2:0;t=D*.2+(t-D*.2)*(1-r)}
+return{m:['應納土增稅',W(t)],r:[['漲價總數額',W(D)],['漲價倍數',N(D/v.o*100)+'%'],['稅額占漲價',N(t/D*100,1)+'%']],note:'前次移轉現值需乘上物價指數調整。自用 10% 須符合面積（都市 3 公畝、非都市 7 公畝）、設籍與未出租等條件；持有滿 20／30／40 年，超過 20% 的部分分別減徵 20／30／40%。'}}},
+{id:'hst',a:AD.hst,g:'ta',ic:'🏠',n:'房屋稅',d:'依房屋現值與用途稅率算年稅額',
+f:[['h','房屋評定現值',150,'萬'],['r','稅率',1.2,'%'],['m','持有月數',12,'月']],
+c:v=>{const t=v.h*1e4*v.r/100*v.m/12;return{m:['年房屋稅',Y(t)],r:[['每月約',Y(t/12)],['與自住 1.2% 相差',Y(t-v.h*1e4*.012*v.m/12)]],note:'自住 1.2%（全國 3 戶內，須設籍）；全國單一自住且現值達標 1.0%；公益出租、社宅 1.2%；出租且租賃所得達標 1.5–2.4%；一般非自住 2.6–4.8%，依縣市與戶數而定。每年 5 月開徵。'}}},
+{id:'ltx',a:AD.ltx,g:'ta',ic:'🗺',n:'地價稅',d:'申報地價乘稅率，自用住宅 2‰',
+f:[['l','申報地價總額',600,'萬'],['r','稅率',2,'‰']],
+c:v=>({m:['年地價稅',Y(v.l*1e4*v.r/1000)],r:[['每月約',Y(v.l*1e4*v.r/12000)]],note:'自用住宅 2‰（都市 3 公畝內，須符合設籍等條件）；一般用地 10‰ 起，隨地價累進最高 55‰；公共設施保留地 6‰。每年 11 月開徵。'})},
+{id:'est',g:'ta',ic:'📜',n:'遺產稅',d:'繼承前預估稅額，談保單規劃的起點',
+f:[['t','遺產總額',6000,'萬'],['d','債務與其他扣除',0,'萬'],['k','直系卑親屬人數',2,'人'],['p','父母人數',0,'人'],['s','配偶',0,'',['有配偶','無配偶']]],
+c:v=>{const n=v.t-1333-(v.s==0?553:0)-v.k*56-v.p*138-138-v.d;if(n<=0)return{m:['應納遺產稅',W(0)],r:[['遺產淨額',W(0)]],note:'115 年免稅額 1,333 萬，已含喪葬扣除 138 萬。'};
+const x=n<=5621?n*.1:n<=11242?n*.15-281.05:n*.2-843.15;return{m:['應納遺產稅',W(x)],r:[['遺產淨額',W(n)],['有效稅率（占總額）',N(x/v.t*100,1)+'%']],note:'依 115 年公告：免稅額 1,333 萬、配偶 553 萬、子女每人 56 萬、父母每人 138 萬、喪葬 138 萬。死亡前 2 年內贈與配偶、繼承人的財產需併入。壽險給付是否計入有實質課稅等限制，請另向專業人士確認。'}}},
+{id:'gft',g:'ta',ic:'🎁',n:'贈與稅',d:'每人每年免稅 244 萬，預估應繳',
+f:[['g','本年度贈與總額',1000,'萬'],['d','已繳／可扣抵贈與稅',0,'萬']],
+c:v=>{const n=v.g-244;if(n<=0)return{m:['應納贈與稅',W(0)],r:[['免稅額',W(244)]],note:'每位贈與人每年 244 萬免稅，贈與超過需於 30 日內申報。'};
+const t=n<=2811?n*.1:n<=5621?n*.15-140.55:n*.2-421.6,p=Math.max(0,t-v.d);return{m:['本次應納贈與稅',W(p)],r:[['課稅贈與淨額',W(n)],['全部應納稅額',W(t)],['稅後留給對方',W(v.g-p)]],note:'115 年免稅額 244 萬，夫妻間贈與免稅；父母於子女婚嫁時，每人每年另有 100 萬不計入。贈與超過 244 萬須於 30 日內申報。'}}},
+{id:'view',g:'re',ic:'🔍',n:'看房檢查清單',d:'現場逐項勾選，自動記住進度',
+list:[['屋況',['天花板、窗框、浴室有無漏水壁癌','水壓、排水、插座與總開關','有無頂樓加蓋、違建或隔間更動']],['環境',['採光、通風與日照時段','馬路、捷運、鄰居噪音','生活機能、學區與嫌惡設施']],['管理與車位',['管理費、公共基金與管委會運作','車位類型、尺寸與進出順暢度']],['產權與價格',['謄本有無抵押、限制登記','使用分區與土地持分','對照實價登錄與周邊成交價']]]},
+{id:'gap',g:'in',ic:'🛡',n:'保障缺口',d:'身故保障需求與年繳保費預算',
+f:[['i','年收入',120,'萬'],['e','每年生活費',60,'萬'],['y','需保障年數',10,'年'],['d','負債（房貸等）',800,'萬'],['k','子女教育等',200,'萬'],['h','既有壽險保額',300,'萬'],['s','可動用資產',200,'萬']],
+c:v=>{const n=v.e*v.y+v.d+v.k;return{m:['身故保障缺口',W(Math.max(0,n-v.h-v.s))],r:[['總保障需求',W(n)],['既有保額＋資產',W(v.h+v.s)],['建議年繳保費（收入 10–15%）',N(v.i*.1,1)+' – '+N(v.i*.15,1)+' 萬']],note:'僅作談保險的起點，請依家庭狀況與商品條款調整。'}}},
+{id:'irr',g:'in',ic:'🔁',n:'儲蓄險年化報酬',d:'用保費與解約金算 IRR',
+f:[['p','年繳保費',100000,'元'],['m','繳費年數',6,'年'],['n','領回年度',12,'年'],['v','領回金額',700000,'元']],
+c:v=>{const m=Math.min(v.m,v.n),g=i=>{let s=v.v;for(let t=0;t<m;t++)s-=v.p*Math.pow(1+i,v.n-t);return s};let lo=-.5,hi=.5;for(let k=0;k<80;k++){const x=(lo+hi)/2;g(x)>0?lo=x:hi=x}
+const c=v.p*m;return{m:['年化報酬率（IRR）',N((lo+hi)*50,2)+'%'],r:[['總繳保費',Y(c)],['領回減總繳',Y(v.v-c)],['領回／總繳',N(v.v/c,2)+' 倍']],note:'保費以年初繳、金額於年底領回估算；未含通膨與保障成本，可與定存及貸款利率比較。'}}},
+{id:'grow',g:'in',ic:'🌱',n:'複利與通膨',d:'終值、實質購買力、翻倍年數',
+f:[['p','現有本金',500000,'元'],['m','每月投入',20000,'元'],['r','年報酬率',3,'%'],['y','年數',20,'年'],['i','通膨率',2,'%']],
+c:v=>{const q=Math.pow(1+v.r/100,1/12)-1,fv=v.p*Math.pow(1+v.r/100,v.y)+(q?v.m*(Math.pow(1+q,v.y*12)-1)/q:v.m*v.y*12),c=v.p+v.m*v.y*12;
+return{m:['期末終值',Y(fv)],r:[['總投入',Y(c)],['投資收益',Y(fv-c)],['扣通膨後購買力（現值）',Y(fv/Math.pow(1+v.i/100,v.y))],['本金翻倍年數（72 法則）',N(72/v.r,1)+' 年']]}}}
+];
+let tab='all';
+function home(){
+ app.innerHTML=`<h1>房保工具箱</h1><p class="sub">不動產與保險試算，輸入數字即時出結果</p><div class="tabs">${[['all','全部'],['re','🏠 不動產'],['ta','🧾 稅務'],['in','🛡 保險']].map(([k,l])=>`<button data-t="${k}" class="${tab==k?'on':''}">${l}</button>`).join('')}</div><div class="list">${T.filter(t=>tab=='all'||t.g==tab).map(t=>`<a class="row ${t.g}" href="#${t.id}"><b>${t.ic}</b><div><span>${t.n}</span><small>${t.d}</small></div></a>`).join('')}</div><p class="fine">藍色為不動產，橘色為稅務，綠色為保險。結果僅供試算，實際依銀行、稅捐機關及保險公司文件為準。</p>`;
+ app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;home()})}
+let adv=0;function tool(t0){const t=adv&&t0.a?{...t0,...t0.a}:t0;
+ app.innerHTML=`<div class="${t.g}"><a class="back" href="#">‹ 返回工具列表</a><h2>${t.ic} ${t.n}</h2>${t0.a?`<div class="seg">${['簡易','進階引導'].map((x,i)=>`<button data-m="${i}" class="${adv==i?'on':''}">${x}</button>`).join('')}</div>`:''}<div id="res" class="res"></div>`+(t.list?'<div id="lst"></div>':`<div class="form">${t.f.map(([k,l,d,u,o])=>k=='#'?`<h3 class="hd">${l}</h3>`:`<label>${l}${o?`<select data-k="${k}">${o.map((x,i)=>`<option value="${i}">${x}</option>`).join('')}</select>`:`<span class="fld"><input data-k="${k}" type="number" inputmode="decimal" step="any" value="${d}"><i>${u}</i></span>`}</label>`).join('')}</div>`)+`</div>`;
+ app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{adv=+b.dataset.m;tool(t0)});if(t.list)return chk(t);
+ const v={},run=()=>{app.querySelectorAll('[data-k]').forEach(e=>v[e.dataset.k]=parseFloat(e.value)||0);const o=t.c(v);
+  $('#res').innerHTML=`<small>${o.m[0]}</small><strong>${o.m[1]}</strong><dl>${o.r.filter(Boolean).map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${o.st?`<ol class="st">${o.st.map(x=>`<li>${x}</li>`).join('')}</ol>`:''}${o.say?`<p class="say">💬 ${o.say}</p>`:''}${o.note?`<p class="note">${o.note}</p>`:''}`};
+ app.querySelectorAll('[data-k]').forEach(e=>e.oninput=run);run()}
+function chk(t){
+ let s={};try{s=JSON.parse(localStorage.getItem('chk')||'{}')}catch(e){}
+ const tot=t.list.reduce((a,[,i])=>a+i.length,0),draw=()=>{$('#res').innerHTML=`<small>完成進度</small><strong>${Object.values(s).filter(Boolean).length} / ${tot}</strong>`};
+ $('#lst').innerHTML=t.list.map(([h,it],i)=>`<h3>${h}</h3>`+it.map((x,j)=>`<label class="ck"><input type="checkbox" data-c="${i}-${j}" ${s[i+'-'+j]?'checked':''}>${x}</label>`).join('')).join('');
+ $('#lst').querySelectorAll('input').forEach(e=>e.onchange=()=>{s[e.dataset.c]=e.checked;try{localStorage.setItem('chk',JSON.stringify(s))}catch(x){}draw()});draw()}
+const go=()=>{const t=T.find(x=>x.id==location.hash.slice(1));t?tool(t):home();scrollTo(0,0)};
+addEventListener('hashchange',go);go();
+</script></body></html>

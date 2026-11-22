@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101b33">
+  <meta name="description" content="Business Toolkit｜保險、不動產、金融、貸款與稅務整合工具平台">
+  <title>Business Toolkit｜業務智慧工具箱</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#home" aria-label="Business Toolkit 首頁">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span><b>Business</b><small>TOOLKIT</small></span>
+      </a>
+      <div class="side-label">工作空間</div>
+      <nav class="side-nav" id="sideNav">
+        <button class="nav-item active" data-page="home"><i>⌂</i><span>總覽首頁</span></button>
+        <button class="nav-item" data-page="all"><i>▦</i><span>全部工具</span><em id="toolCount">12</em></button>
+        <div class="side-label nav-group-label">工具分類</div>
+        <button class="nav-item" data-category="finance"><i class="nav-icon blue">◈</i><span>金融計算</span></button>
+        <button class="nav-item" data-category="loans"><i class="nav-icon teal">▤</i><span>貸款試算</span></button>
+        <button class="nav-item" data-category="realestate"><i class="nav-icon green">⌂</i><span>不動產</span></button>
+        <button class="nav-item" data-category="insurance"><i class="nav-icon purple">✚</i><span>保險規劃</span></button>
+        <button class="nav-item" data-category="tax"><i class="nav-icon orange">▧</i><span>稅務試算</span></button>
+        <div class="side-label nav-group-label">個人工作區</div>
+        <button class="nav-item" data-page="favorites"><i>☆</i><span>我的收藏</span></button>
+        <button class="nav-item" data-page="history"><i>◷</i><span>試算紀錄</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="local-status"><span class="status-dot"></span><span>資料儲存於此裝置</span></div>
+        <button class="nav-item" data-page="about"><i>ⓘ</i><span>使用說明</span></button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobileMenu" aria-label="開啟選單">☰</button>
+        <div class="breadcrumb"><span>Business Toolkit</span><b>/</b><strong id="breadcrumbCurrent">總覽首頁</strong></div>
+        <div class="top-actions">
+          <label class="global-search"><span>⌕</span><input id="globalSearch" placeholder="搜尋工具、功能…" autocomplete="off"><kbd>⌘ K</kbd></label>
+          <button class="icon-btn" id="topHistory" title="最近紀錄">◷</button>
+          <div class="avatar">BT</div>
+        </div>
+      </header>
+
+      <section class="content" id="content">
+        <div class="hero">
+          <div class="hero-copy">
+            <div class="eyebrow"><span class="pulse"></span> YOUR BUSINESS WORKSPACE</div>
+            <h1>把複雜計算，<br><span>變成清楚的決策。</span></h1>
+            <p>保險、不動產、金融與稅務，一站完成試算、比較與客戶展示。</p>
+            <button class="primary-btn" id="exploreTools">探索所有工具 <span>→</span></button>
+          </div>
+          <div class="hero-art" aria-hidden="true">
+            <div class="orb orb-one"></div><div class="orb orb-two"></div>
+            <div class="hero-card card-back"><small>PORTFOLIO OVERVIEW</small><div class="fake-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+            <div class="hero-card card-front"><small>SMART CALCULATION</small><strong>+12.8<span>%</span></strong><div class="mini-line"><svg viewBox="0 0 180 48"><path d="M2 39 C20 35 23 26 42 30 S66 37 82 20 S105 28 120 13 S150 18 178 3"/></svg></div><div class="card-foot"><span>即時分析</span><b>● LIVE</b></div></div>
+          </div>
+        </div>
+
+        <div class="section-heading"><div><span class="eyebrow muted">QUICK ACCESS</span><h2>快速開始</h2><p>最常用的工具，一鍵進入。</p></div><button class="text-btn" id="viewAll">查看全部工具 <span>→</span></button></div>
+        <div class="quick-grid" id="quickGrid"></div>
+
+        <div class="section-heading section-gap"><div><span class="eyebrow muted">EXPLORE BY CATEGORY</span><h2>依照工作情境探索</h2><p>選擇目前處理的業務類型。</p></div></div>
+        <div class="category-grid" id="categoryGrid"></div>
+
+        <div class="bottom-grid">
+          <section class="panel recent-panel"><div class="panel-head"><div><h3>最近使用</h3><p>快速回到上次的試算</p></div><button class="text-btn" data-page="history">全部紀錄 →</button></div><div id="recentList" class="recent-list"></div></section>
+          <section class="panel tip-panel"><div class="tip-icon">✦</div><div class="eyebrow muted">TOOLKIT TIP</div><h3>讓數字更容易被理解</h3><p>完成試算後，可切換展示模式，將重要數字、圖表與方案差異整理成客戶容易閱讀的畫面。</p><button class="outline-btn" id="tipOpen">了解輸出功能 <span>→</span></button></section>
+        </div>
+        <footer class="footer"><span>© <span id="year"></span> Business Toolkit</span><span>計算結果僅供規劃參考，實際條件以正式文件及主管機關公告為準。</span></footer>
+      </section>
+    </main>
+  </div>
+
+  <div class="mobile-overlay" id="mobileOverlay"></div>
+  <div class="toast" id="toast" role="status"></div>
+  <dialog id="exportDialog" class="modal"><form method="dialog"><button class="modal-close" aria-label="關閉">×</button></form><div class="modal-kicker">EXPORT CENTER</div><h2>輸出你的試算結果</h2><p>選擇適合的格式，將目前畫面整理成可分享的資料。</p><div class="export-options"><button data-export="pdf"><b class="export-icon pdf">PDF</b><span><strong>PDF 報告</strong><small>列印、正式文件</small></span><i>→</i></button><button data-export="png"><b class="export-icon png">PNG</b><span><strong>PNG 圖卡</strong><small>LINE、簡報分享</small></span><i>→</i></button><button data-export="xlsx"><b class="export-icon xlsx">XLS</b><span><strong>Excel 活頁簿</strong><small>數據與明細</small></span><i>→</i></button><button data-export="csv"><b class="export-icon csv">CSV</b><span><strong>CSV 資料</strong><small>原始資料匯出</small></span><i>→</i></button></div></dialog>
+</body>
+</html>
