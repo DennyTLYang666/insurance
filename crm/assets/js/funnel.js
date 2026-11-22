@@ -28,8 +28,8 @@ Object.assign(App, {
         <div class="bar small"><span id="pcount" class="muted"></span><span id="pall"></span><span id="psf"></span></div></div>
         <div id="plist" class="list"></div></aside>
       <section id="pright" class="pright"></section>
-      <button class="fab" id="fab" title="新增人">＋</button>
-      <div class="fabpanel" id="fabpanel" hidden><b class="small">新增人</b><div class="bar"><input id="pnew" class="grow" placeholder="姓名"><button id="padd">新增</button></div></div></div>`;
+      <button class="fab" id="fab" title="新增準客戶">＋</button>
+      <div class="fabpanel" id="fabpanel" hidden><b class="small">新增準客戶</b><div class="bar"><input id="pnew" class="grow" placeholder="姓名（沒有保單就是準客戶）"><button id="padd">新增</button></div></div></div>`;
     this.fabWire();
     $('#pq').oninput = e => { q.q = e.target.value; q.n = 200; this.peopleList(); };
     $('#padd').onclick = () => {

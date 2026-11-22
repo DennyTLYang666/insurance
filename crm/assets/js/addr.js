@@ -11,7 +11,8 @@ Object.assign(App, {
     const H = p.addrHist || [];
     return `${rows || (blank ? '' : '<div class="muted small">尚未填寫地址</div>')}${blank}
       <div class="bar" style="margin:4px 0 0"><button type="button" class="ghost sm" id="aadd">＋ 新增地址</button></div>
-      <datalist id="afam">${fam.map(n => `<option value="${E(n)}">`).join('')}</datalist>
+      ${list.length > 1 ? '<div class="muted small" style="margin:2px 0">排序：自有在最前，其餘最新新增的在上面；最上面那筆是主要地址（地圖、「住家地址」都用它）。</div>' : ''}
+      <datalist id="afam">${fam.map(n => `<option value="${E(n)}">`).join('')}</datalist>${this.commDatalist('acomm')}
       ${H.length ? `<details class="ahist" id="ahist"${this._ahopen ? ' open' : ''}><summary><b>舊地址記錄（${H.length}）</b></summary><div class="tablewrap"><table><thead><tr><th>地址</th><th>變更日期</th><th>原因</th><th>當時現況</th><th>備註</th><th></th></tr></thead><tbody>${H.map((h, i) => `<tr><td>${E(h.a)}${Model.geoValid(h.geo) ? ' <span class="chip gray" title="保留了當時的座標">有座標</span>' : ''}</td><td>${E(h.at || '')}</td><td>${E(h.why || '')}</td><td>${E(Model.addrStName(h.st || ''))}${h.who ? '：' + E(h.who) : ''}</td><td class="small">${E(h.note || '')}</td><td><button type="button" class="ghost sm" data-ahdel="${i}" title="刪除這筆記錄">✕</button></td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
   },
   /* 同家庭成員姓名（填「誰還住這」用） */
@@ -22,18 +23,27 @@ Object.assign(App, {
     const o = this.geoOf({ addrs: [a], geo: null, circle: '' });
     return o.city ? `<span class="muted small">尚無座標（地圖上以「${E(o.city + o.dist)}」中心表示）</span>` : '<span class="muted small">地址解析不出縣市區，無法定位</span>';
   },
+  /* 全部客戶用過的社區名稱 → 最近填過的備註（「家人仍住／搬去哪」那種備註不算，那是這個人自己的事） */
+  commIndex() {
+    const m = new Map(), put = (c, n) => { if (!c) return; if (!m.has(c)) m.set(c, ''); if (n && !m.get(c)) m.set(c, n); };
+    Object.values(Store.data.persons).forEach(p => {
+      Object.values(p.addrInfo || {}).forEach(x => put(x.comm, x.st === '家人' || x.st === '離' ? '' : x.note));
+      Model.jobsOf(p).forEach(j => put(j.comm, j.cnote));
+    });
+    return m;
+  },
+  commDatalist(id) { return `<datalist id="${E(id)}">${[...this.commIndex().keys()].sort((a, b) => a.localeCompare(b, 'zh-Hant')).map(n => `<option value="${E(n)}">`).join('')}</datalist>`; },
   addrRowHtml(p, a, i, ch, fam) {
-    const info = (p.addrInfo || {})[a] || {}, st = info.st || '', tgt = i === 0 ? '' : 'a:' + a, isNew = !a;
-    const stc = { '': 'gray', '住': '', '家人': 'warn', '離': 'bad' }[st] || '';
-    const sel = `<select data-ast="${i}" title="現況確認：預設未確認">${Model.ADDR_ST.map(([k, n]) => `<option value="${E(k)}"${k === st ? ' selected' : ''}>${E(n)}</option>`).join('')}</select>`;
-    const more = st === '家人' ? `<input data-anote="${i}" list="afam" size="18" placeholder="誰還住這（家人姓名）" value="${E(info.note || '')}">`
-      : st === '離' ? `<input data-anote="${i}" size="22" placeholder="搬去哪／備註（可空白）" value="${E(info.note || '')}">` : '';
+    const info = (p.addrInfo || {})[a] || {}, st = info.st || '', own = info.own || '', tgt = i === 0 ? '' : 'a:' + a, isNew = !a, gu = (this.pbInfo(a) || {}).url, gl = gu ? `<a class="btnlink" href="${E(gu)}" target="_blank" rel="noopener noreferrer" title="在 Google 地圖開啟這個地址">Google 地圖</a>` : '';
+    const ownSel = `<select data-aown="${i}" title="這個地址是誰的房子"><option value="">（誰的房子）</option>${Model.ADDR_OWN.map(k => `<option${k === own ? ' selected' : ''}>${E(k)}</option>`).join('')}</select>`;
+    const sel = `<select data-ast="${i}" title="現況：現居／已搬離／不確定（預設）">${Model.ADDR_ST.filter(([k]) => k !== '家人' || st === '家人').map(([k, n]) => `<option value="${E(k)}"${k === st ? ' selected' : ''}>${E(n)}</option>`).join('')}</select>`;
+    const ph = st === '家人' ? '誰還住這（家人姓名）' : st === '離' ? '搬去哪／備註' : '備註，例如：要跟管理員換證';
     const panel = ch ? this.addrPanelHtml(p, a, ch) : '';
-    return `<div class="arow" data-ar="${i}"><div class="bar" style="margin:0 0 2px">
-        ${i === 0 && a ? '<span class="chip">主要</span>' : a ? `<button type="button" class="ghost sm" data-aprim="${i}" title="把這個地址設為主要地址（座標會一起換）">設為主要</button>` : ''}
-        <input data-ai="${i}" size="34" placeholder="地址" value="${E(a)}">${a ? sel : ''}${a && st !== '' ? `<span class="chip ${stc}">${E(Model.addrStName(st))}</span>` : ''}${more}
-        ${a ? `<button type="button" class="ghost sm" data-amap="${i}" title="地圖移到這個地址">📍 在地圖上看</button><button type="button" class="ghost sm" data-apin="${i}" title="到地圖點一下標出位置">標位置</button><button type="button" class="ghost sm" data-adel="${i}" title="刪除或移到舊地址記錄">✕</button>` : ''}</div>
-      ${a ? `<div class="bar small" style="margin:0 0 6px 4px">${this.addrGeoNote(p, tgt)}<input data-agx="${i}" size="22" placeholder="貼上座標 24.99, 121.30" title="可從 Google 地圖複製座標貼上" value="${E((g => Model.geoValid(g) ? g.lat + ', ' + g.lng : '')(Model.placeGeo(p, tgt)))}"></div>` : (isNew ? '<div class="muted small" style="margin-left:4px">輸入後離開欄位即存入</div>' : '')}
+    return `<div class="arow${st === '離' || st === '家人' ? ' moved' : ''}" data-ar="${i}"><div class="bar" style="margin:0 0 2px">
+        ${a ? ownSel + sel : ''}<input data-ai="${i}" size="34" placeholder="地址" value="${E(a)}">
+        ${a ? `${gl}<button type="button" class="ghost sm" data-amap="${i}" title="地圖移到這個地址">📍 在地圖上看</button><button type="button" class="ghost sm" data-apin="${i}" title="到地圖點一下標出位置">標位置</button><button type="button" class="ghost sm" data-adel="${i}" title="刪除或移到舊地址記錄">✕</button>` : ''}</div>
+      ${a ? `<div class="bar small" style="margin:0 0 2px 4px"><input data-acm="${i}" list="acomm" size="16" placeholder="社區名稱" title="社區名稱；之後再填到同一個社區，會自動帶入上次的備註" value="${E(info.comm || '')}"><input data-anote="${i}"${st === '家人' ? ' list="afam"' : ''} size="30" placeholder="${E(ph)}" value="${E(info.note || '')}"></div>
+      <div class="bar small" style="margin:0 0 6px 4px">${this.addrGeoNote(p, tgt)}<input data-agx="${i}" size="22" placeholder="貼上座標 24.99, 121.30" title="可從 Google 地圖複製座標貼上" value="${E((g => Model.geoValid(g) ? g.lat + ', ' + g.lng : '')(Model.placeGeo(p, tgt)))}"></div>` : (isNew ? '<div class="muted small" style="margin-left:4px">輸入後離開欄位即存入；房屋、現況、社區、備註存入後再填</div>' : '')}
       ${panel}</div>`;
   },
   addrPanelHtml(p, a, ch) {
@@ -61,11 +71,19 @@ Object.assign(App, {
         const i = +inp.dataset.ai, v = inp.value.trim().replace(/\s+/g, ''), old = list[i] || '';
         if (v === old) return;
         if (list.some((x, k) => k !== i && x === v)) { this.toast('這個地址已經在清單裡了。'); inp.value = old; return; }
-        if (!old) { this._anew = ''; if (!v) { draw(); return; } const m = Model.addrSnap(q); if (!list.length && q.geo) m[v] = { geo: q.geo }; apply([...list, v], m); draw(); return; }
+        if (!old) { this._anew = ''; if (!v) { draw(); return; } const m = Model.addrSnap(q); if (!list.length && q.geo) m[v] = { geo: q.geo }; const nl = list.slice(); nl.splice(Model.addrInsertAt(list, m), 0, v); apply(nl, m); draw(); return; }
         this._ach = { pid: q.id, i, kind: v ? 'edit' : 'del', val: v }; draw();
       });
       box.querySelectorAll('[data-ast]').forEach(s => s.onchange = () => {
         const i = +s.dataset.ast, a = list[i], m = Model.addrSnap(q); m[a] = { ...(m[a] || {}), st: s.value }; apply(list, m); draw();
+      });
+      box.querySelectorAll('[data-aown]').forEach(s => s.onchange = () => {   // 這個地址是誰的房子；自有的排到最前面（主要地址跟著換，座標一起走）
+        const i = +s.dataset.aown, a = list[i], m = Model.addrSnap(q); m[a] = { ...(m[a] || {}), own: s.value }; const nl = Model.addrSort(list, m); apply(nl, m); draw();
+      });
+      box.querySelectorAll('[data-acm]').forEach(inp => inp.onchange = () => {   // 社區名稱；是以前填過的社區、備註又是空的，就帶入上次的備註
+        const i = +inp.dataset.acm, a = list[i], m = Model.addrSnap(q), v = inp.value.trim(), x = { ...(m[a] || {}), comm: v }, prev = v ? this.commIndex().get(v) : '';
+        const fill = prev && !x.note && x.st !== '家人' && x.st !== '離'; if (fill) x.note = prev; m[a] = x; apply(list, m);
+        if (fill) { this.toast('已帶入「' + v + '」上次的備註。'); draw(); }
       });
       box.querySelectorAll('[data-anote]').forEach(inp => inp.onchange = () => {
         const i = +inp.dataset.anote, a = list[i], m = Model.addrSnap(q); m[a] = { ...(m[a] || {}), note: inp.value.trim() }; apply(list, m);
@@ -108,7 +126,7 @@ Object.assign(App, {
               m[a] = { ...o, st: '家人', note: who }; m[ch.val] = {}; nl = [ch.val, ...list];
             } else {
               nl = list.map((x, k) => k === ch.i ? ch.val : x);
-              m[ch.val] = W === '搬家' || W === '其他' ? {} : W === '門牌整編' ? { st: o.st, note: o.note, geo: o.geo } : { st: o.st, note: o.note };
+              m[ch.val] = W === '搬家' || W === '其他' ? {} : W === '門牌整編' ? { st: o.st, note: o.note, geo: o.geo, own: o.own, comm: o.comm } : { st: o.st, note: o.note, own: o.own, comm: o.comm };
               if (nl.indexOf(a) < 0) delete m[a];
             }
           } else { nl = list.filter((_, k) => k !== ch.i); if (keep) { /* 刪除時選家人仍住：視為保留原地址 */ nl = list.slice(); m[a] = { ...o, st: '家人', note: who }; } else delete m[a]; }
@@ -125,6 +143,7 @@ Object.assign(App, {
     return `<div class="bar small" style="margin:0 0 4px"><input data-jf="addr" value="${E(j.addr || '')}" placeholder="公司地址" size="34">
       ${j.addr ? `<button type="button" class="ghost sm" data-jmap="${i}" title="地圖移到公司">📍 在地圖上看</button><button type="button" class="ghost sm" data-jpin="${i}">標位置</button>
       ${ok ? '<span class="chip">📍 已有座標</span>' : `<span class="muted small">${o.city ? '尚無座標（地圖以「' + E(o.city + o.dist) + '」中心表示）' : '地址解析不出縣市區'}</span>`}
-      <input data-jgx="${i}" size="22" placeholder="貼上座標 24.99, 121.30" value="${E(ok ? g.lat + ', ' + g.lng : '')}">` : ''}</div>`;
+      <input data-jgx="${i}" size="22" placeholder="貼上座標 24.99, 121.30" value="${E(ok ? g.lat + ', ' + g.lng : '')}">` : ''}</div>
+      ${j.addr ? `<div class="bar small" style="margin:0 0 4px"><input data-jf="comm" list="jcomm" size="16" placeholder="社區／廠區名稱" title="可能是社區，也可能是廠區、園區；之後再填到同一個，會自動帶入上次的備註" value="${E(j.comm || '')}"><input data-jf="cnote" size="30" placeholder="備註，例如：進出要換證" value="${E(j.cnote || '')}"></div>` : ''}`;
   },
 });

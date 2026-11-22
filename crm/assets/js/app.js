@@ -18,7 +18,7 @@ const App = {
       const sp = $('#setpanel'); if (sp && !sp.hidden && !e.target.closest('#setpanel,#setbtn')) sp.hidden = true;
     });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (this.gopen) { this.gopen = false; this.gpanelRender(); } const sp = $('#setpanel'); if (sp) sp.hidden = true; } });
-    Store.on(k => { if (k === 'edit') this.light(); else { if (this.famAuto) this.famAuto(); this.render(); } });
+    Store.on(k => { if (k === 'edit') this.light(); else if (k === 'quiet') this.status(); else { if (this.famAuto) this.famAuto(); this.render(); } });
     this.show('data');
   },
   /* keep＝來自導覽按鈕：留在人事物原本的視圖；其他地方跳到「人」時一律切到人視圖 */

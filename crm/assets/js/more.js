@@ -39,6 +39,7 @@ Object.assign(App, {
       ['email', 'Email等', p => hide((p.others || []).join('；'), head1)],
       ['line', 'LINE', p => hide(p.line || '', head1)], ['wechat', 'WeChat', p => hide(p.wechat || '', head1)], ['fb', 'FB', p => hide(p.fb || '', head1)], ['ig', 'IG', p => hide(p.ig || '', head1)],
       ['occGrade', '職業等級', p => p.occGrade || ''], ['occDesc', '職業說明', p => p.occDesc || ''], ['circle', '生活圈', p => p.circle || ''], ['coord', '座標', p => Model.geoOk(p) ? (mk ? p.geo.lat.toFixed(2) + ',' + p.geo.lng.toFixed(2) : p.geo.lat + ',' + p.geo.lng) : ''], ['li', '里', p => (p.geo && p.geo.li) || ''], ['occupation', '職業', p => Model.jobsOf(p).map(j => j.occupation).filter(Boolean).join('；')], ['company', '公司', p => Model.jobsOf(p).map(j => j.company).filter(Boolean).join('；')], ['title', '職稱', p => Model.jobsOf(p).map(j => j.title).filter(Boolean).join('；')], ['jobDesc', '工作內容', p => Model.jobsOf(p).map(j => j.desc).filter(Boolean).join('；')],
+      ['lastv', '上次拜訪', p => this.lvOf(p).date], ['lastvsrc', '上次拜訪依據', p => this.lvTip(this.lvOf(p))], ['nvisit', '拜訪次數（不含沒連絡到）', p => (p.visits || []).filter(Model.isReached).length], ['vres', '最近一次結果', p => { const a = Model.visitsOf(p); return a.length ? (Model.isReached(a[0]) ? '已連絡' : '沒連絡到') : ''; }],
       ['source', '來源', p => p.source || ''], ['custNo', '系統客戶編號', p => hide(p.custNo || '', tail)],
       ['fam', '家庭', p => (this.famsOf ? this.famsOf(p.id) : []).map(g => g.name).join('、')],
       ['nh', '要保人保單數', p => roles(p).holder.length], ['ni', '被保險人保單數', p => roles(p).insured.length], ['nb', '受益人保單數', p => roles(p).bene.length],
@@ -55,7 +56,7 @@ Object.assign(App, {
       return !kw || this.pkw(p).includes(kw);
     }).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh-Hant'));
   },
-  UNITS: [['person', '人'], ['policy', '保單'], ['item', '保險項目（主／附約、險種）'], ['cover', '被保險人保障彙總']],
+  UNITS: [['person', '人'], ['visit', '拜訪記錄（每筆一列）'], ['policy', '保單'], ['item', '保險項目（主／附約、險種）'], ['cover', '被保險人保障彙總']],
   tablePage() {
     if (this.need()) return;
     const t = this.tb; if (!t.unit) t.unit = 'person';
@@ -65,7 +66,7 @@ Object.assign(App, {
       ${t.unit === 'person' ? `<label class="chk small"><input type="checkbox" id="tall"${t.all ? ' checked' : ''}>含非要保人</label>
       <label class="chk small"><input type="checkbox" id="tmask"${t.mask ? ' checked' : ''}>下載時去識別化（身分證、電話、地址、生日只留部分；畫面上仍顯示完整）</label>` : ''}
       <span id="tcount" class="muted small"></span><span class="grow"></span><button class="ghost sm" id="tcsv">下載 CSV</button></div>
-      ${t.unit === 'person' ? `<div class="bar small"><span class="muted">欄位：</span>${this.TCOLS().map(([k, n]) => `<label class="chk"><input type="checkbox" data-tc="${k}"${t.cols.has(k) ? ' checked' : ''}>${n}</label>`).join('')}</div>` : '<p class="small muted">這個單位的匯出只含姓名與保單資料，不含身分證、電話、地址、生日。</p>'}
+      ${t.unit === 'person' ? `<div class="bar small"><span class="muted">欄位：</span>${this.TCOLS().map(([k, n]) => `<label class="chk"><input type="checkbox" data-tc="${k}"${t.cols.has(k) ? ' checked' : ''}>${n}</label>`).join('')}</div>` : `<p class="small muted">${t.unit === 'visit' ? '這個單位的匯出含姓名與拜訪內容，不含身分證、電話、地址、生日；拜訪內容可能有個資，請當成機密處理。' : '這個單位的匯出只含姓名與保單資料，不含身分證、電話、地址、生日。'}</p>`}
       <p class="small warnc">CSV 是<b>未加密</b>的純文字檔，含個資時請自行妥善保管、用完刪除；不要放到雲端或寄出（公司規定／法遵尚未確認）。</p>
       <div id="tbody" class="tablewrap"></div>`;
     $('#tunit').onchange = e => { t.unit = e.target.value; t.n = 300; this.tbPrefSave(); this.tablePage(); };
@@ -79,7 +80,13 @@ Object.assign(App, {
   /* 目前單位的表頭與資料列（二維陣列），畫面與 CSV 共用 */
   tbData(mode = 'screen') {
     const D = Store.data, t = this.tb, kw = t.q.trim().toLowerCase(), nm = id => (D.persons[id] || {}).name || id || '';
-    if (t.unit === 'person') { const cols = this.TCOLS(mode).filter(c => t.cols.has(c[0])); return { head: cols.map(c => c[1]), rows: this.tbRows().map(p => cols.map(c => c[2](p))) }; }
+    if (t.unit === 'person') { const cols = this.TCOLS(mode).filter(c => t.cols.has(c[0])); const pr = this.tbRows(); return { head: cols.map(c => c[1]), rows: pr.map(p => cols.map(c => c[2](p))), keys: pr.map(p => ({ p: p.id })) }; }
+    if (t.unit === 'visit') {   // 每筆拜訪記錄一列，新的在上
+      const gv = this.gfSet('person'), rows = [], ks = [];
+      Object.values(D.persons).forEach(p => { if (gv && !gv.has(p.id)) return; Model.visitsOf(p).forEach(v => { if (!kw || [p.name, v.type, v.note].join(' ').toLowerCase().includes(kw)) { rows.push([p.name, v.ts, v.type || '', Model.isReached(v) ? '已連絡' : '沒連絡到', v.place || '', v.note || '']); ks.push({ p: p.id, lens: 'visit' }); } }); });
+      const ord = rows.map((_, i) => i).sort((a, b) => rows[b][1].localeCompare(rows[a][1]));
+      return { head: ['姓名', '時間', '方式', '結果', '地點', '內容'], rows: ord.map(i => rows[i]), keys: ord.map(i => ks[i]) };
+    }
     const gl = this.gfSet('policy'), gp = this.gfSet('person');
     const pols = Object.values(D.policies).filter(p => (!gl || gl.has(p.no)) && (!kw || [p.no, nm(p.holder), nm(p.insured), p.dealer, p.owner, ...(p.items || []).map(i => i.name)].join(' ').toLowerCase().includes(kw))).sort((a, b) => a.no.localeCompare(b.no));
     if (t.unit === 'policy') {
@@ -88,22 +95,24 @@ Object.assign(App, {
         return [p.no, nm(p.holder), nm(p.insured), (p.beneficiaries || []).map(nm).join('、'), p.status, p.start, p.payMode,
           its.slice(0, 1).map(i => i.name).join('；'), its.slice(1).map(i => i.name).join('；'),
           [...new Set(its.map(i => Coverage.kindOf(i.name)))].join('、'), p.dealer, p.owner];
-      }) };
+      }), keys: pols.map(p => ({ n: p.no })) };
     }
     if (t.unit === 'item') {
-      const rows = []; pols.forEach(p => (p.items || []).forEach((i, k) => { const lk = Coverage.lookup(i.name); rows.push([p.no, nm(p.holder), nm(p.insured), p.status, k + 1, i.name, Coverage.roleAt(p, k), i.amount || '', Coverage.kindOf(i.name), [...new Set(lk.benefits.map(b => Coverage.benLabel(b.code)))].join('、'), Coverage.SRC_TXT[lk.source]]); }));
-      return { head: ['保單號碼', '要保人', '被保險人', '狀態', '項目序', '保險名稱', '主／附約', '保額', '險種', '保障項目', '依據'], rows };
+      const rows = [], ks = []; pols.forEach(p => (p.items || []).forEach((i, k) => { ks.push({ n: p.no }); const lk = Coverage.lookup(i.name); rows.push([p.no, nm(p.holder), nm(p.insured), p.status, k + 1, i.name, Coverage.roleAt(p, k), i.amount || '', Coverage.kindOf(i.name), [...new Set(lk.benefits.map(b => Coverage.benLabel(b.code)))].join('、'), Coverage.SRC_TXT[lk.source]]); }));
+      return { head: ['保單號碼', '要保人', '被保險人', '狀態', '項目序', '保險名稱', '主／附約', '保額', '險種', '保障項目', '依據'], rows, keys: ks };
     }
     // cover：每位被保險人一列，各保障項目的合計（只算有效保單）
     const by = {}; Object.values(D.policies).forEach(p => { if (p.insured && (!gl || gl.has(p.no)) && (!gp || gp.has(p.insured))) (by[p.insured] || (by[p.insured] = [])).push(p); });
     const list = Object.keys(by).map(id => ({ id, name: nm(id), r: Coverage.ofInsured(by[id]), n: by[id].length })).filter(x => !kw || x.name.toLowerCase().includes(kw)).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
     const used = Coverage.codes().filter(c => list.some(x => x.r.cells[c[0]]));
-    return { head: ['被保險人', '保單數', '有效保單數', '無保障資料的項目數', ...used.map(c => c[1])], rows: list.map(x => [x.name, x.n, x.r.active.length, x.r.unknown.length, ...used.map(c => Coverage.cellText(x.r.cells[c[0]]))]) };
+    return { head: ['被保險人', '保單數', '有效保單數', '無保障資料的項目數', ...used.map(c => c[1])], rows: list.map(x => [x.name, x.n, x.r.active.length, x.r.unknown.length, ...used.map(c => Coverage.cellText(x.r.cells[c[0]]))]), keys: list.map(x => ({ p: x.id })) };
   },
   tbBody() {
     const t = this.tb, d = this.tbData();
     $('#tcount').textContent = `${d.rows.length.toLocaleString()} 列${this.gfActive() ? '（已套用最上方的篩選）' : ''}`;
-    $('#tbody').innerHTML = `<table><thead><tr>${d.head.map(h => `<th>${E(h)}</th>`).join('')}</tr></thead><tbody>${d.rows.slice(0, t.n).map(r => `<tr>${r.map(v => `<td>${E(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>${d.rows.length > t.n ? '<button id="tmore">顯示更多</button>' : ''}`;
+    $('#tbody').innerHTML = `<table><thead><tr>${d.head.map(h => `<th>${E(h)}</th>`).join('')}</tr></thead><tbody>${d.rows.slice(0, t.n).map((r, i) => `<tr${d.keys && d.keys[i] ? ` class="clk" data-rk="${i}" title="點一下開啟明細"` : ''}>${r.map(v => `<td>${E(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>${d.rows.length > t.n ? '<button id="tmore">顯示更多</button>' : ''}`;
+    const ord = [...new Set((d.keys || []).map(k => k.n).filter(Boolean))];   // 點一列：人＝開人頁（拜訪記錄單位直接到拜訪記錄）；保單＝開保單小窗，上一張／下一張照表上的順序
+    $('#tbody').querySelectorAll('tr[data-rk]').forEach(tr => tr.onclick = () => { const k = d.keys[+tr.dataset.rk]; if (!k) return; if (k.n) this.polModal(k.n, ord); else if (k.p) this.tkGo(k.p, k.lens); });
     const m = $('#tmore'); if (m) m.onclick = () => { t.n += 300; this.tbBody(); };
   },
   tbCsv() {
@@ -111,7 +120,7 @@ Object.assign(App, {
     const cell = v => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };   // 開頭是 = + - @ 的字加 ' 避免試算表當公式
     const csv = '\ufeff' + [d.head.map(cell).join(','), ...d.rows.map(r => r.map(cell).join(','))].join('\r\n') + '\r\n';
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const un = { person: '客戶表', policy: '保單表', item: '保險項目表', cover: '被保險人保障彙總' }[t.unit];
+    const un = { person: '客戶表', policy: '保單表', item: '保險項目表', cover: '被保險人保障彙總', visit: '拜訪記錄' }[t.unit];
     a.download = `${un}_${Store.now().slice(0, 10)}.csv`; a.click();
     $('#tcount').textContent = `${d.rows.length.toLocaleString()} 列（已下載 CSV${t.unit === 'person' ? (t.mask ? '，已遮罩' : '，未遮罩') : ''}）`;
     return d.rows.length;
@@ -210,7 +219,8 @@ Object.assign(App, {
         <button id="aset"${A.sel.size ? '' : ' disabled'}>分派已勾選</button></div>
       ${A.pend ? `<div class="bar small warnc">將把 <b>${A.pend.nos.length}</b> 張保單的負責業務改為「${E(A.pend.to) || '（管理者）'}」；每張都有記錄、可回復。<button id="aok">確定</button><button class="ghost" id="ano">取消</button></div>` : ''}<div class="small muted">${E(A.msg)}</div>`;
     $('#atable').innerHTML = `<table><thead><tr><th></th><th>保單</th><th>要保人</th><th>被保險人</th><th>狀態</th><th>成交業務</th><th>明細</th></tr></thead><tbody>${arr.slice(0, A.n).map(p =>
-      `<tr><td><input type="checkbox" data-s="${E(p.no)}"${A.sel.has(p.no) ? ' checked' : ''}></td><td>${E(p.no)}</td><td>${E(nm(p.holder))}</td><td>${p.insured === p.holder ? '<span class="muted">同要保人</span>' : E(nm(p.insured))}</td><td>${E(p.status)}</td><td>${E(p.dealer || '')}</td><td class="small">${E((p.items || []).map(i => i.name).join('；'))}</td></tr>`).join('')}</tbody></table>${arr.length > A.n ? '<button id="amore">顯示更多</button>' : ''}`;
+      `<tr><td><input type="checkbox" data-s="${E(p.no)}"${A.sel.has(p.no) ? ' checked' : ''}></td><td><a href="#" data-pn="${E(p.no)}">${E(p.no)}</a></td><td>${E(nm(p.holder))}</td><td>${p.insured === p.holder ? '<span class="muted">同要保人</span>' : E(nm(p.insured))}</td><td>${E(p.status)}</td><td>${E(p.dealer || '')}</td><td class="small">${E((p.items || []).map(i => i.name).join('；'))}</td></tr>`).join('')}</tbody></table>${arr.length > A.n ? '<button id="amore">顯示更多</button>' : ''}`;
+    $('#atable').querySelectorAll('[data-pn]').forEach(a => a.onclick = e => { e.preventDefault(); this.polModal(a.dataset.pn, arr.map(x => x.no)); });
     $('#atable').querySelectorAll('[data-s]').forEach(c => c.onchange = () => { if (c.checked) A.sel.add(c.dataset.s); else A.sel.delete(c.dataset.s); this.asBody(); });
     $('#apick').onclick = () => { arr.forEach(p => A.sel.add(p.no)); this.asBody(); };
     $('#aclr').onclick = () => { A.sel.clear(); A.pend = null; this.asBody(); };
@@ -224,7 +234,7 @@ Object.assign(App, {
 
   /* 轉出包：被勾選（沒勾就是目前清單全部）的保單＋相關的人、這些人之間的關係、掛在這些人／保單上的排程；不含改動記錄。 */
   buildPack(nos, to) {
-    const D = Store.data, P = { v: 1, persons: {}, policies: {}, relations: {}, groups: {}, tasks: {}, log: [] }, ids = new Set(), set = new Set(nos);
+    const D = Store.data, P = { v: 1, persons: {}, policies: {}, relations: {}, groups: {}, tasks: {}, places: JSON.parse(JSON.stringify(D.places || {})), log: [] }, ids = new Set(), set = new Set(nos);
     nos.forEach(n => { const o = D.policies[n]; if (!o) return; P.policies[n] = JSON.parse(JSON.stringify(o)); if (to) P.policies[n].owner = to; [o.holder, o.insured, ...(o.beneficiaries || [])].forEach(x => x && ids.add(x)); });
     ids.forEach(id => { if (D.persons[id]) P.persons[id] = JSON.parse(JSON.stringify(D.persons[id])); });
     Object.values(D.relations).forEach(r => { if (ids.has(r.a) && ids.has(r.b)) P.relations[r.id] = { ...r }; });
@@ -253,7 +263,7 @@ Object.assign(App, {
 
   /* 收回：讀入對方回傳的轉出包，核對後合併。保單以保單號碼對應；人以 id 對應（不覆蓋我方已有的值，只補空白欄位與新增電話／地址）。 */
   mergePack(P, apply) {
-    const D = Store.data, R = { newPol: 0, chgPol: 0, chgFields: 0, newPer: 0, fillPer: 0, conflict: 0, newRel: 0, newTask: 0 };
+    const D = Store.data, R = { newPol: 0, chgPol: 0, chgFields: 0, newPer: 0, fillPer: 0, conflict: 0, newRel: 0, newTask: 0, newPlace: 0 };
     const log = (obj, f, o, n) => { if (apply) Store._log(obj, f, o, n, '收回'); };
     const PF = ['holder', 'insured', 'beneficiaries', 'status', 'start', 'payMode', 'items', 'dealer', 'owner'];
     Object.values(P.policies || {}).forEach(np => {
@@ -269,6 +279,10 @@ Object.assign(App, {
       let ch = false;
       ['name', 'birth', 'gender', 'note', ...Model.PKEYS].forEach(f => { if (np[f] && !cur[f]) { ch = true; log('persons/' + np.id, f, cur[f], np[f]); if (apply) cur[f] = np[f]; } else if (np[f] && cur[f] && np[f] !== cur[f]) R.conflict++; });
       if (np.geo && !cur.geo) { ch = true; log('persons/' + np.id, 'geo', cur.geo, np.geo); if (apply) cur.geo = np.geo; }
+      if ((np.visits || []).length) { const cur0 = cur.visits || [], add = np.visits.filter(v => !cur0.some(c => c.ts === v.ts && c.type === v.type && c.note === v.note)); if (add.length) { ch = true; const used = Object.fromEntries(cur0.map(c => [c.id, 1])), nv = [...cur0]; add.forEach(v => { const id = used[v.id] ? Model.nextId(used, 'V') : v.id; used[id] = 1; nv.push({ ...v, id }); }); nv.sort((a, b) => b.ts.localeCompare(a.ts)); log('persons/' + np.id, 'visits', cur0, nv); if (apply) cur.visits = nv; } }
+      if ((np.diseases || []).length) { const cur0 = cur.diseases || [], add = np.diseases.filter(x => !cur0.some(c => c.d === x.d)); if (add.length) { ch = true; const nv = [...cur0, ...add]; log('persons/' + np.id, 'diseases', cur0, nv); if (apply) cur.diseases = nv; } }
+      if ((np.claims || []).length) { const cur0 = cur.claims || [], add = np.claims.filter(x => !cur0.some(c => c.ts === x.ts && c.reason === x.reason && c.ev === x.ev)); if (add.length) { ch = true; const used = Object.fromEntries(cur0.map(c => [c.id, 1])), nv = [...cur0]; add.forEach(x => { const id = used[x.id] ? Model.nextId(used, 'C') : x.id; used[id] = 1; nv.push({ ...x, id }); }); nv.sort((a, b) => b.ts.localeCompare(a.ts)); log('persons/' + np.id, 'claims', cur0, nv); if (apply) cur.claims = nv; } }
+      if (np.svc) { const cs = cur.svc || {}, key = { ins: x => x.co, pc: x => [x.co, x.kind, x.sub, x.exp].join('|'), re: x => x.brand, buy: x => x.ts + '|' + x.need, need: x => x.ts + '|' + x.need, ref: x => x.ts + '|' + x.who }, pre = { ins: 'I', pc: 'P', re: 'R', buy: 'B', need: 'N', ref: 'F' }; let sc = false; const ns = {}; ['ins', 'pc', 're', 'buy', 'need', 'ref'].forEach(g => { ns[g] = [...(cs[g] || [])]; }); ['ins', 'pc', 're', 'buy', 'need', 'ref'].forEach(g => (np.svc[g] || []).forEach(x => { if (!ns[g].some(c => key[g](c) === key[g](x))) { const used = Object.fromEntries(ns[g].map(c => [c.id, 1])); ns[g].push({ ...x, id: used[x.id] ? Model.nextId(used, pre[g]) : x.id }); sc = true; } })); if (sc) { ch = true; log('persons/' + np.id, 'svc', cs, ns); if (apply) cur.svc = ns; } }
       if ((np.jobs || []).length) { const cur0 = cur.jobs || [], add = np.jobs.filter(j => !cur0.some(c => Store.same(c, j))); if (add.length) { ch = true; const nv = [...cur0, ...add]; log('persons/' + np.id, 'jobs', cur0, nv); if (apply) cur.jobs = nv; } }
       ['phones', 'addrs', 'others'].forEach(f => { const add = (np[f] || []).filter(x => !(cur[f] || []).includes(x)); if (add.length) { ch = true; const nv = [...(cur[f] || []), ...add]; log('persons/' + np.id, f, cur[f], nv); if (apply) cur[f] = nv; } });
       if (ch) R.fillPer++;
@@ -285,11 +299,16 @@ Object.assign(App, {
       const k = [t.on && t.on.type, t.on && t.on.id, t.title, t.due].join('|'); if (tk.has(k)) return; tk.add(k); R.newTask++;
       if (apply) { const id = Model.nextId(D.tasks, 'K'); D.tasks[id] = { ...t, id }; Store._log('tasks/' + id, '(新增)', '', D.tasks[id], '收回'); }
     });
+    const pn = new Set(Object.values(D.places || {}).map(x => x.name));   // 地點簿：依名稱合併，同名的保留我方
+    Object.values(P.places || {}).forEach(x => {
+      if (!x || !x.name || pn.has(x.name)) return; pn.add(x.name); R.newPlace++;
+      if (apply) { if (!D.places) D.places = {}; const id = Model.nextId(D.places, 'L'); D.places[id] = { id, name: x.name, addr: x.addr || '', url: x.url || '', note: x.note || '' }; Store._log('places/' + id, '(新增)', '', D.places[id], '收回'); }
+    });
     if (apply) { Store.reindex(); Store.dirty = true; Store.emit('load'); }
     return R;
   },
   asIn() {
-    const A = this.as, show = R => `新增保單 ${R.newPol}；有異動的保單 ${R.chgPol}（${R.chgFields} 個欄位）；新增人 ${R.newPer}；補充既有的人 ${R.fillPer}（衝突 ${R.conflict} 個欄位，保留我方）；新增關係 ${R.newRel}；新增排程 ${R.newTask}`;
+    const A = this.as, show = R => `新增保單 ${R.newPol}；有異動的保單 ${R.chgPol}（${R.chgFields} 個欄位）；新增人 ${R.newPer}；補充既有的人 ${R.fillPer}（衝突 ${R.conflict} 個欄位，保留我方）；新增關係 ${R.newRel}；新增排程 ${R.newTask}；新增常用地點 ${R.newPlace || 0}`;
     $('#ain').innerHTML = `<p class="small muted">讀入對方回傳的加密檔，先看會改什麼，確定後才合併。保單以保單號碼對應：包內的值會<b>覆蓋</b>我方同號保單的對應欄位；人只補空白欄位、不覆蓋我方已有的值。合併的每項改動都有記錄（來源「收回」）；新增的保單與人不能一鍵回復。</p>
       <div class="bar small"><input type="file" id="ifile" accept=".crmv"><input type="password" id="ipw" placeholder="轉出包密碼" autocomplete="off"><button id="ichk">先看會改什麼</button><button id="igo" disabled>確定合併</button></div><div id="imsg" class="small">${E(A.imsg || '')}</div>`;
     const say = t => { A.imsg = t; $('#imsg').textContent = t; };

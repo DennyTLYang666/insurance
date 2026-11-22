@@ -13,7 +13,7 @@ Object.assign(App, {
         <select id="prole"><option value="">客戶（要保人或尚無保單）</option>${Object.entries(ROLE).filter(([k]) => k !== 'holder').map(([k, v]) => `<option value="${k}"${q.role === k ? ' selected' : ''}>${v}</option>`).join('')}<option value="all"${q.role === 'all' ? ' selected' : ''}>全部的人</option><option value="temp"${q.role === 'temp' ? ' selected' : ''}>無身分證（暫時 ID）</option></select>
         <select id="pmiss"><option value="">完整度不限</option>${Model.FIELDS.map(f => `<option value="${f}"${q.miss === f ? ' selected' : ''}>缺${f}</option>`).join('')}</select>
         <span id="pcount" class="muted small"></span>
-        <div class="bar"><input id="pnew" class="grow" placeholder="新增人（姓名）"><button id="padd">新增</button></div></div>
+        <div class="bar"><input id="pnew" class="grow" placeholder="新增準客戶（姓名）"><button id="padd">新增</button></div></div>
         <div id="plist" class="list"></div></aside>
       <section id="pright"></section></div>`;
     $('#pq').oninput = e => { q.q = e.target.value; q.n = 200; this.peopleList(); };
@@ -54,7 +54,7 @@ Object.assign(App, {
     const r = (Store.idx.roles[id]) || { holder: [], insured: [], bene: [] };
     return { ...r, all: [...new Set([...r.holder, ...r.insured, ...r.bene])] };
   },
-  pkw(p) { return [p.name, p.id, p.idMask, p.birthMask, p.note, p.custNo, p.occDesc, ...Model.jobsOf(p).map(j => j.company), p.line, p.wechat, p.fb, p.ig, ...(p.phones || []), ...(p.workPhones || []), ...(p.addrs || []), ...(p.others || [])].join(' ').toLowerCase(); },
+  pkw(p) { return [p.name, p.id, p.idMask, p.birthMask, p.note, p.custNo, p.occDesc, ...Model.jobsOf(p).map(j => j.company), p.line, p.wechat, p.fb, p.ig, ...(p.phones || []), ...(p.workPhones || []), ...(p.addrs || []), ...(p.others || []), ...Object.values(p.addrInfo || {}).map(x => x.comm), ...Model.jobsOf(p).map(j => j.comm), ...(p.diseases || []).map(x => x.d), ...((p.svc || {}).ins || []).map(x => x.co), ...((p.svc || {}).pc || []).map(x => x.co), ...((p.svc || {}).re || []).map(x => x.brand)].join(' ').toLowerCase(); },
   nm(id) { const p = Store.data.persons[id]; return p ? (p.name || '(未填姓名)') : id; },
   family(id) {
     const D = Store.data, inv = this.involved(id), m = {};
@@ -91,6 +91,9 @@ Object.assign(App, {
     if (this.relHints) H.push(...this.relHints(p, inv));
     if (this.coverHints) H.push(...this.coverHints(p, inv));
     if (this.addrHints) H.push(...this.addrHints(p));
+    if (this.visitHints) H.push(...this.visitHints(p));
+    if (this.vmHints) H.push(...this.vmHints(p));
+    if (this.fuHints) H.push(...this.fuHints(p));
     return H;
   },
 
@@ -105,15 +108,15 @@ Object.assign(App, {
   pTop() {
     const p = Store.data.persons[this.sel], inv = this.involved(p.id), age = Model.age(p.birth), c = Model.completeness(p), H = this.hints(p);
     $('#phead').innerHTML = `<div class="head"><h1>${E(p.name || '(未填姓名)')}</h1><span class="muted">${age != null ? age + ' 歲 · ' : ''}${E(p.id)}${Model.isTemp(p.id) ? '（暫時 ID）' : ''}</span>
-      <span class="chips">${Object.entries(ROLE).filter(([k]) => inv[k].length).map(([k, v]) => `<span class="chip">${v} × ${inv[k].length}</span>`).join('')}</span></div>`;
+      <span class="chips">${Object.entries(ROLE).filter(([k]) => inv[k].length).map(([k, v]) => `<span class="chip">${v} × ${inv[k].length}</span>`).join('')}${inv.all.length ? '' : '<span class="chip warn" title="還沒有任何保單（要保人、被保險人、受益人都沒有）">準客戶</span>'}</span></div>`;
     const t = (l, v, tip) => `<div class="stat" title="${E(tip || '')}"><span class="muted small">${l}</span><span class="big">${v}</span></div>`;
     $('#pstats').innerHTML = t('要保', inv.holder.length + ' 張', '作為要保人的保單') + t('被保', inv.insured.length + ' 張', '作為被保險人的保單')
       + t('受益', inv.bene.length + ' 張', '作為受益人的保單') + t('完整度', c.pct + '%', c.missing.length ? '缺 ' + c.missing.join('、') : '欄位齊全')
-      + t('提示', H.length + ' 項', '檢視提示');
+      + t('上次拜訪', this.lvShort(this.lvOf(p)), this.lvTip(this.lvOf(p))) + t('提示', H.length + ' 項', '檢視提示');
   },
   pLens() {
     const p = Store.data.persons[this.sel], inv = this.involved(p.id), fam = this.family(p.id).length;
-    const L = [['overview', '總覽', ''], ['holder', '要保人', inv.holder.length], ['insured', '被保險人', inv.insured.length], ['bene', '受益人', inv.bene.length], ['family', '家庭', fam], ['policy', '保單', inv.all.length], ['cover', '保障', ''], ['world', '觀點（他的世界）', this.worldRows(p.id, 1).length], ['time', '提醒', Object.values(Store.data.tasks || {}).filter(t => (t.on && t.on.type === 'person' && t.on.id === p.id) || (t.on && t.on.type === 'policy' && inv.all.includes(t.on.id))).length || ''], ['place', '地點', '']];
+    const L = [['overview', '總覽', ''], ['visit', '拜訪記錄', (p.visits || []).length || ''], ['holder', '要保人', inv.holder.length], ['insured', '被保險人', inv.insured.length], ['bene', '受益人', inv.bene.length], ['family', '家庭', fam], ['policy', '保單', inv.all.length], ['cover', '保障', ''], ['world', '觀點（他的世界）', this.worldRows(p.id, 1).length], ['time', '提醒', Object.values(Store.data.tasks || {}).filter(t => (t.on && t.on.type === 'person' && t.on.id === p.id) || (t.on && t.on.type === 'policy' && inv.all.includes(t.on.id))).length || ''], ['place', '地點', '']];
     $('#plens').innerHTML = '<div class="muted small lenshd">同一個人，換角度看</div>' + L.map(([k, n, c]) =>
       `<button class="lbtn${this.lens === k ? ' on' : ''}" data-l="${k}"><span>${n}</span><span>${c}</span></button>`).join('');
     $('#plens').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { this.lens = b.dataset.l; this.pLens(); this.pBody(); });
@@ -144,6 +147,7 @@ Object.assign(App, {
     if (this.lens === 'time') return this.pTimeline(body, p);
     if (this.lens === 'cover') return this.pCover(body, p, inv);
     if (this.lens === 'place') return this.pPlace(body, p);
+    if (this.lens === 'visit') return this.pVisit(body, p);
     const nos = this.lens === 'policy' ? inv.all : (inv[this.lens] || []);
     const title = { holder: '作為要保人', insured: '作為被保險人', bene: '作為受益人', policy: '所有相關保單（要保人、被保險人、受益人合計）' }[this.lens];
     const cell = (id, mine) => `<a href="#" data-p="${E(id)}"${mine ? ' class="mine"' : ''}>${E(this.nm(id))}</a>`;
@@ -181,29 +185,30 @@ Object.assign(App, {
   },
   pOverview0(body, p, inv) {
     const g = Model.genderOf(p), sp = Model.phonesSplit(p), inp = (f, ph = '', w = '') => `<input data-f="${f}" value="${E(p[f])}" placeholder="${E(ph)}"${w ? ` size="${w}"` : ''}>`;
-    body.innerHTML = `<div class="sectitle">基本資料（可直接修改，每次修改都會留記錄）</div><div class="form">
+    body.innerHTML = `<div class="sectitle">基本資料（可直接修改，每次修改都會留記錄）</div><div class="fgrp g-id"><div class="fgt">身分</div><div class="form">
         <label>姓名</label><input data-f="name" value="${E(p.name)}">
         <label>身分證</label><div>${Model.isTemp(p.id) ? `<div class="bar" style="margin:0">${p.idMask ? '' : '<span class="muted">尚未取得</span>'}${inp('idMask', '遮罩值，例如 A12****789', 16)}</div>${p.idMask ? '<div class="warnline">⚠ 身分證只有部分字號（遮罩），不完整，不能當身分證用</div>' : ''}${p.extra && p.extra['身分證原值'] ? `<div class="warnline bad">⚠ 匯入時身分證欄不是有效格式：${E(p.extra['身分證原值'])}</div>` : ''}${p.extra && p.extra['ampm原始證號'] ? `<div class="small">公司系統（ampm）上的編號：<b>${E(p.extra['ampm原始證號'])}</b><span class="muted">　公司系統自己編的，不是身分證字號；這位客戶在公司系統沒有身分證資料</span></div>` : ''}` : `${E(p.id)}${Model.idCheck(p.id) ? `<div class="warnline bad">⚠ 身分證${Model.idCheck(p.id)}，請核對是否打錯</div>` : ''}`}</div>
         <label>生日</label><div><div class="bar" style="margin:0"><input data-bd="1" placeholder="YYYY-MM-DD（不詳的部分可打 *，例如 1992-04-**）" size="22" value="${E(p.birthMask || p.birth)}"></div>${!p.birthMask && p.birth && !Model.validDate(p.birth) ? '<div class="warnline bad">⚠ 生日不是有效的 YYYY-MM-DD 日期</div>' : ''}${p.birthMask && p.birth ? `<div class="warnline">⚠ 生日不完整（* 的部分不詳）：年齡以 ${E(p.birth)} 估算，可能差幾個月；不產生生日提醒。改成完整日期＝視為已確認。</div>` : p.birthMask ? '<div class="warnline">⚠ 生日只有遮罩，年份看不出來，無法計算年齡</div>' : ''}</div>
         <label>性別</label><div class="bar" style="margin:0"><select data-f="gender"><option value="">${g.src === '身分證推定' ? `（未填，依身分證推定：${g.v}）` : '（未填）'}</option>${['男', '女'].map(x => `<option${Model.normGender(p.gender) === x ? ' selected' : ''}>${x}</option>`).join('')}</select>${g.src === '身分證推定' ? '<span class="chip gray">推定，未存入資料</span>' : ''}</div>
-        <div class="fsec">連絡方式</div>
+        </div></div><div class="fgrp g-ct"><div class="fgt">連絡方式</div><div class="form">
         <label>手機</label><textarea data-ph="m" rows="2" placeholder="一行一筆（09 開頭）">${E(sp.mobiles.join('\n'))}</textarea>
         <label>市話／其他</label><textarea data-ph="h" rows="2" placeholder="一行一筆">${E(sp.homes.join('\n'))}</textarea>
         <label>公司電話</label><textarea data-f="workPhones" data-list="1" rows="1" placeholder="一行一筆（可含分機）">${E((p.workPhones || []).join('\n'))}</textarea>
-        <label>地址</label><div id="abox"></div>
-        <label>生活圈</label>${inp('circle', '自己登錄的生活圈名稱（區域頁會依此分組）')}
-        <label>座標（主要地址）</label><div><div class="bar" style="margin:0"><input data-gx="lat" size="10" placeholder="緯度 24.99" value="${E(p.geo && p.geo.lat != null ? p.geo.lat : '')}"><input data-gx="lng" size="10" placeholder="經度 121.30" value="${E(p.geo && p.geo.lng != null ? p.geo.lng : '')}"><input data-gx="li" size="8" placeholder="里" value="${E(p.geo ? p.geo.li || '' : '')}"><span class="muted small">${p.geo && p.geo.src ? '來源：' + E(p.geo.src) + '　' : ''}來源與清除：把兩格清空即移除座標</span></div>${this.geoSuspect(p) ? `<div class="warnline bad">⚠ 座標疑似有誤：${E(this.geoSuspect(p))}。到「地點」頁可重標或移除。</div>` : ''}</div>
         <label>Email等</label><textarea data-f="others" data-list="1" rows="2" placeholder="Email、其他連絡方式 一行一筆">${E((p.others || []).join('\n'))}</textarea>
         <div class="fsec">社群帳號</div>
         <label>LINE</label>${inp('line', 'LINE ID／名稱')}<label>WeChat</label>${inp('wechat')}<label>FB</label>${inp('fb', '帳號或網址')}<label>IG</label>${inp('ig', '帳號')}
-        <div class="fsec">職業</div>
+        </div></div><div class="fgrp g-ad"><div class="fgt">地址</div><div class="form">
+        <label>地址</label><div id="abox"></div>
+        <label>生活圈</label>${inp('circle', '自己登錄的生活圈名稱（區域頁會依此分組）')}
+        <label>座標（主要地址）</label><div><div class="bar" style="margin:0"><input data-gx="lat" size="10" placeholder="緯度 24.99" value="${E(p.geo && p.geo.lat != null ? p.geo.lat : '')}"><input data-gx="lng" size="10" placeholder="經度 121.30" value="${E(p.geo && p.geo.lng != null ? p.geo.lng : '')}"><input data-gx="li" size="8" placeholder="里" value="${E(p.geo ? p.geo.li || '' : '')}"><span class="muted small">${p.geo && p.geo.src ? '來源：' + E(p.geo.src) + '　' : ''}來源與清除：把兩格清空即移除座標</span></div>${this.geoSuspect(p) ? `<div class="warnline bad">⚠ 座標疑似有誤：${E(this.geoSuspect(p))}。到「地點」頁可重標或移除。</div>` : ''}</div>
+        </div></div><div class="fgrp g-jb"><div class="fgt">職業</div><div class="form">
         <label>職業等級</label><div class="bar" style="margin:0">${inp('occGrade', '例如 1～6', 6)}<span class="muted small">被保險人的核保資料</span></div>
         <label>職業說明</label><textarea data-f="occDesc" rows="2" placeholder="職業內容、工作環境、是否外勤、使用機具…（供判斷職業等級）">${E(p.occDesc)}</textarea>
         <label>任職資料</label><div>${Model.jobsOf(p).map((j, i) => `<div class="jobbox" data-job="${i}"><div class="bar" style="margin:0 0 4px"><input data-jf="occupation" value="${E(j.occupation)}" placeholder="職業" size="12"><input data-jf="company" value="${E(j.company)}" placeholder="公司" size="16"><input data-jf="title" value="${E(j.title)}" placeholder="職稱" size="10"><button class="ghost sm" data-jdel="${i}">刪除</button></div>${this.jobAddrHtml(p, j, i)}
           <textarea data-jf="desc" rows="2" placeholder="工作內容">${E(j.desc)}</textarea></div>`).join('') || '<span class="muted small">尚未填寫</span>'}<div><button class="ghost sm" id="jadd">＋ 新增一筆任職資料</button></div></div>
-        <div class="fsec">來源與編號</div>
-        <label>來源</label>${inp('source', '例如 原業務員離職、轉介')}<label>系統客戶編號</label>${inp('custNo', '公司系統裡的客戶編號')}
-        <label>備註</label><textarea data-f="note" rows="3">${E(p.note)}</textarea></div>
+        ${this.commDatalist('jcomm')}</div></div><div class="fgrp g-hl"><div class="fgt">健康與理賠</div><div id="hbox"></div></div><div class="fgrp g-sv"><div class="fgt">服務群組</div><div id="sbox"></div></div><div class="fgrp g-sr"><div class="fgt">來源與備註</div><div class="form">
+        <label>來源</label><input data-f="source" list="srcl" value="${E(p.source)}" placeholder="例如 原業務員離職、轉介、不動產客戶" size="30"><label>系統客戶編號</label>${inp('custNo', '公司系統裡的客戶編號')}
+        <label>備註</label><textarea data-f="note" rows="3">${E(p.note)}</textarea><datalist id="srcl">${[...new Set(Object.values(Store.data.persons).map(x => x.source).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-Hant')).map(n => `<option value="${E(n)}">`).join('')}</datalist></div></div>
       ${p.status ? `<div class="small muted">客戶狀態：${E(p.status)}</div>` : ''}
       ${(x => x.length ? `<div class="small muted">匯入時的其他欄位：${E(x.map(([k, v]) => k + '：' + (typeof v === 'object' ? JSON.stringify(v) : v)).join('　'))}</div>` : '')(Object.entries(p.extra || {}).filter(([k, v]) => k !== '類型' && v !== '' && v != null))}`;
     body.querySelectorAll('[data-f]').forEach(i => i.onchange = () => { Store.set('persons', p.id, i.dataset.f, i.dataset.list ? lines(i.value) : i.value.trim()); });
@@ -224,12 +229,17 @@ Object.assign(App, {
     });
     const gxSync = () => { const q = Store.data.persons[p.id] || p; ['lat', 'lng', 'li'].forEach(k => { const e = body.querySelector(`[data-gx=${k}]`); if (e) e.value = q.geo && q.geo[k] != null ? q.geo[k] : ''; }); };
     this.addrMount(body.querySelector('#abox'), p, gxSync);
+    if (this.healthMount) this.healthMount(body.querySelector('#hbox'), p);
+    if (this.svcMount) this.svcMount(body.querySelector('#sbox'), p);
     const jobs = () => Model.jobsOf(p).map(j => ({ ...j }));
     body.querySelectorAll('[data-jf]').forEach(i => i.onchange = () => {
       const a = jobs(), k = +i.closest('[data-job]').dataset.job, isA = i.dataset.jf === 'addr', v = isA ? i.value.trim().replace(/\s+/g, '') : i.value.trim();
       if (isA && (a[k].addr || '') !== v) delete a[k].geo;   // 公司地址改了，舊座標就不算數
-      a[k][i.dataset.jf] = v; Store.set('persons', p.id, 'jobs', a);
-      if (isA) this.pOverview(body, p, inv);
+      a[k][i.dataset.jf] = v;
+      const jf = i.dataset.jf, prev = jf === 'comm' && v && !a[k].cnote ? this.commIndex().get(v) : '';   // 填的是以前用過的社區／廠區、備註空白：帶入上次的備註
+      if (prev) { a[k].cnote = prev; this.toast('已帶入「' + v + '」上次的備註。'); }
+      Store.set('persons', p.id, 'jobs', a);
+      if (isA || prev) this.pOverview(body, p, inv);
     });
     body.querySelectorAll('[data-jgx]').forEach(i => i.onchange = () => {
       const a = jobs(), k = +i.dataset.jgx, v = i.value.trim(), ll = v ? Model.parseLL(v) : null;

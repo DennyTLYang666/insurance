@@ -322,3 +322,46 @@ nav#nav button .ic{display:none;width:22px;height:22px;fill:none;stroke:currentC
   .stmodal .pm-card{max-height:80dvh}
 }
 .arow{padding:4px 0;border-bottom:1px dashed var(--line)}.arow:last-of-type{border-bottom:0}.achg{margin:4px 0 6px;background:#FFFBF0;border:1px solid #F0DDB0}.ahist{margin-top:6px}.chip.bad{background:#FDE8E4;color:#8A2A1B}
+.vsum{margin:4px 0 10px}.vcard{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:var(--card)}.vcard.add{background:#f6fafd}.vcard.edit{background:#FFFBF0;border-color:#F0DDB0}
+.vcard .vh{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.vcard .vts{font-variant-numeric:tabular-nums}.vcard .vnote{white-space:pre-wrap;word-break:break-word;margin-top:4px}.vcard textarea{width:100%;max-width:none}.vcard .form{margin:0 0 6px}
+button.warnb{background:#fdecea;border-color:#e0a09a;color:#a33}
+.vcard.miss{background:#fff8f0;border-color:#f0d9bd}.vplans{border:1px solid #F0DDB0;background:#FFFBF0;border-radius:8px;padding:8px 10px;margin-bottom:10px}
+.vplan{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:1px dashed var(--line)}.vplan:last-child{border-bottom:0}.vplan.od b{color:#a33}
+.vcard .sectitle.small{font-size:13px;margin-bottom:4px}
+
+/* 排程明細小窗與可點的項目 */
+.clk{cursor:pointer}.kcard.clk:hover{border-color:var(--acc);box-shadow:0 1px 6px rgba(0,0,0,.14)}tr.clk:hover td{background:#F1F6FA}.citem.clk:hover{outline:1px solid var(--acc)}.vplan.clk:hover{background:#FFF6DC}
+.tkmodal .pm-card{width:min(520px,100%);max-height:min(720px,calc(100dvh - 32px))}.tkmodal .pm-bar b{font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tkmodal .form{margin-top:0}.tkon{border-top:1px solid var(--line);padding-top:6px;margin-top:8px}.tkon .sectitle.small{font-size:13px;margin-bottom:4px}.tkon .vcard{margin:4px 0 6px}
+.tkact{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+@media(max-width:760px){.tkmodal .pm-card{max-height:90dvh}}
+
+/* 地點簿與地圖連結 */
+a.plc{color:var(--acc);text-decoration:underline dotted;text-underline-offset:2px}a.plc:hover{text-decoration:underline}
+a.btnlink{display:inline-block;padding:2px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px;text-decoration:none;color:var(--acc);background:#fff}a.btnlink:hover{background:var(--chip)}
+.plmodal .pm-card{width:min(560px,100%);max-height:min(720px,calc(100dvh - 32px))}.plmodal .pm-bar b{font-size:15px}
+.plrow{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:var(--card)}.plrow .plh{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.plform{margin-bottom:10px;background:#f6fafd}
+/* 基本資料：依群組分區上色（比照拜訪記錄的卡片分區） */
+.fgrp{border:1px solid var(--line);border-radius:8px;padding:6px 10px 2px;margin-bottom:10px}.fgrp .form{margin:4px 0 6px}
+.fgt{font-weight:700;font-size:13px;color:var(--chipf)}
+.fgrp.g-id{background:#F3F8FC;border-color:#CFE0EE}.fgrp.g-ct{background:#F2FAF4;border-color:#CFE6D5}.fgrp.g-ad{background:#FFFBF0;border-color:#F0DDB0}.fgrp.g-jb{background:#F7F4FC;border-color:#DDD3EE}.fgrp.g-sr{background:#F6F6F4;border-color:#E0DFD8}
+.fgrp .jobbox{background:#fff}.fgrp .form .fsec{margin-top:4px}
+.arow.moved{opacity:.8}
+/* 健康與理賠、服務群組 */
+.fgrp.g-hl{background:#FDF4F4;border-color:#EBCFCF}.fgrp.g-sv{background:#F2F8F8;border-color:#CCE3E3}
+.hst{font-weight:700;font-size:13px;margin:6px 0 2px}.fgrp .hst:first-child{margin-top:2px}
+.drow,.srow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:3px 0;border-bottom:1px dashed var(--line)}.drow:last-of-type,.srow:last-of-type{border-bottom:0}.drow b{min-width:9em}
+.dpanel{border:1px solid var(--line);border-radius:8px;background:#fff;padding:6px 10px;margin:2px 0 8px;max-height:320px;overflow:auto}.dgrp{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;padding:3px 0;border-bottom:1px dashed var(--line2)}.dgrp:last-child{border-bottom:0}.dgn{font-weight:700;font-size:12px;color:var(--chipf);min-width:7em}
+.dchk{white-space:nowrap}.vcard.clm{background:#fff}
+/* 活動記錄：後續事項 */
+.fuform .fusub{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0 0 2px;padding:4px 6px;background:#FFFBF0;border:1px solid #F0DDB0;border-radius:6px}.fuform .fusub[hidden]{display:none}
+.fucard{background:#fff}.fucard.done{opacity:.75}.fucard .form{margin:4px 0}.fucard textarea{width:100%;max-width:none}
+.fulog{border-top:1px dashed var(--line);padding-top:4px;margin-top:2px}.fulog .small{padding:1px 0}
+.fusum{background:#F4F9FF;border-color:#CFE0EE}.chip.fulink{cursor:pointer;background:#EAF3FB;color:#174E75}
+.fupanel{margin-top:-4px}
+.vmbox{background:#FFF8EC;border-color:#F0D9A8}
+[data-vmw][hidden],#vvmw[hidden]{display:none}
+.snz{max-width:7.5em;font-size:.85em}
+.vminfo a{margin-right:.4em}
+.tknext{background:#F4F9FF;border-color:#CFE0EE}.tknext .form textarea{width:100%}
+.vcard.small{padding:4px 8px;margin:3px 0}

@@ -104,7 +104,7 @@ Object.assign(App, {
       let h = `<div class="gn" data-gi="${id}"><button type="button" class="tg" data-gt="${id}" title="${leaf ? '展開名單' : '展開'}">${open ? '▾' : '▸'}</button><span class="bl">${E(n.label)}</span><span class="bt"><i style="width:${Math.max(3, Math.round(100 * n.n / max))}%"></i></span><span class="bn">${n.n} 人</span><button type="button" class="ghost sm" data-gg="${id}" title="把最上方篩選設成這個範圍，並到人事物看">篩選並看人</button>${n.path.none ? '' : `<button type="button" class="ghost sm" data-gm="${id}" title="篩選這個範圍，並切到地圖">地圖</button>`}</div>`;
       if (open) {
         h += `<div class="gk">`;
-        if (leaf) h += this.geoSortPpl(n.ppl).slice(0, 60).map(p => `<div class="gp"><a data-p="${E(p.id)}">${E(p.name)}</a><span class="muted">${E((p.addrs || [])[0] || '')}</span></div>`).join('') + (n.ppl.length > 60 ? `<div class="gp muted">…另 ${n.ppl.length - 60} 人，請按「到人頁看」</div>` : '');
+        if (leaf) h += this.geoSortPpl(n.ppl).slice(0, 60).map(p => `<div class="gp"><a data-p="${E(p.id)}">${E(p.name)}</a><span class="muted">${this.pbLink((p.addrs || [])[0] || '')}</span></div>`).join('') + (n.ppl.length > 60 ? `<div class="gp muted">…另 ${n.ppl.length - 60} 人，請按「到人頁看」</div>` : '');
         else h += n.kids.map(k => row(k, lv + 1)).join('');
         h += `</div>`;
       }

@@ -4,7 +4,7 @@
 const Store = {
   data: null, idx: null, who: '管理者', subs: [], pw: '',
   /* 「有未匯出的修改」：比對目前內容與上次載入／匯出時的內容（不含改動記錄）。改了又改回來＝沒有修改，不提示。 */
-  sig() { const D = this.data; return D ? JSON.stringify([D.persons, D.policies, D.relations, Object.values(D.groups || {}).filter(g => !g.auto), D.tasks, D.dismissed]) : ''; },
+  sig() { const D = this.data; return D ? JSON.stringify([D.persons, D.policies, D.relations, Object.values(D.groups || {}).filter(g => !g.auto), D.tasks, D.places, D.dismissed]) : ''; },
   get dirty() { if (!this._touched || !this.data) return false; const k = this.data.log.length + '|' + this._tv; if (this._ck !== k) { this._ck = k; this._cv = this.sig() !== this._base; } return this._cv; },
   set dirty(v) { this._ck = null; this._tv = (this._tv || 0) + 1; if (v) this._touched = true; else { this._touched = false; this._base = this.sig(); } },
   on(f) { this.subs.push(f); },
@@ -106,6 +106,21 @@ const Store = {
     delete this.data.tasks[id]; this.dirty = true; this.emit('load');
     return true;
   },
+  /* 跟 set 一樣（有改動記錄），但只更新狀態列、不重畫頁面：在表單裡順手補資料時用，免得填到一半的內容被洗掉 */
+  setQuiet(kind, id, field, val, source = '手動') {
+    this._mute = 1; let r; try { r = this.set(kind, id, field, val, source); } finally { this._mute = 0; }
+    if (r) this.emit('quiet'); return r;
+  },
+  /* 地點簿（常用地點，別名＋地址／Google 地圖連結）：全客戶共用，見 placebook.js */
+  addPlace(o) {
+    const D = this.data; if (!D.places) D.places = {};
+    const id = Model.nextId(D.places, 'L'); D.places[id] = { id, name: '', addr: '', url: '', note: '', ...o };
+    this._log('places/' + id, '(新增)', '', D.places[id], '手動'); this.dirty = true; this.emit('quiet'); return id;   // quiet：只更新狀態列，不重畫頁面（使用者可能正填著表單）
+  },
+  removePlace(id) {
+    const x = this.data.places && this.data.places[id]; if (!x) return false;
+    this._log('places/' + id, '(刪除)', x, '', '手動'); delete this.data.places[id]; this.dirty = true; this.emit('quiet'); return true;
+  },
   /* 群組：kind＝'家庭'（預設）或 '群組'（裡面有一群一群的家庭，家庭用 parent 指向它）；單人也可以是一個家庭 */
   addGroup(name, leader, kind = '家庭', parent = '', members = null) {
     const D = this.data, id = Model.nextId(D.groups, 'G');
@@ -145,7 +160,7 @@ const Store = {
       if (!e) return;
       const [kind, id] = e.obj.split('/');
       if (e.field === '(新增)' || e.field === '(刪除)') {      // 關係／群組的新增與刪除可回復；人的新增不可
-        if (!['relations', 'groups', 'tasks', 'dismissed'].includes(kind)) return;
+        if (!['relations', 'groups', 'tasks', 'places', 'dismissed'].includes(kind)) return;
         if (e.field === '(新增)' && this.data[kind][id]) { delete this.data[kind][id]; this._log(e.obj, '(刪除)', e.new, '', '回復 #' + e.id); n++; }
         else if (e.field === '(刪除)' && !this.data[kind][id]) { this.data[kind][id] = e.old; this._log(e.obj, '(新增)', '', e.old, '回復 #' + e.id); n++; }
         this.reindex(); this.dirty = true;

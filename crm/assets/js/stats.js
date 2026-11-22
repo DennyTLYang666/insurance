@@ -105,7 +105,7 @@ Object.assign(App, {
     const miss = p => { const m = Model.completeness(p).missing; return m.length ? m.map(x => '缺' + x) : ['四項齊全']; };
     const contact = p => { const sp = Model.phonesSplit(p), a = []; if (sp.mobiles.length) a.push('手機'); if (sp.homes.length) a.push('市話／其他'); if ((p.workPhones || []).length) a.push('公司電話'); if ((p.others || []).length) a.push('Email等'); ['line', 'wechat', 'fb', 'ig'].forEach(k => { if (p[k]) a.push({ line: 'LINE', wechat: 'WeChat', fb: 'FB', ig: 'IG' }[k]); }); return a.length ? a : ['沒有任何連絡方式']; };
     const kinds = p => { if (!cov) return null; const act = R(p.id).insured.map(n => D.policies[n]).filter(o => Coverage.inForce(o.status)); return act.length ? [...new Set(act.flatMap(o => (o.items || []).map(i => Coverage.kindOf(i.name))))] : ['沒有有效保單']; };
-    const evt = () => this.evtMap();
+    const evt = () => this.evtMap(), today = this.today(), lv = p => Model.lastVisit(p, D, ix.roles, today);
     const money = id => (R(id).holder || []).map(n => D.policies[n]).filter(o => cov && Coverage.inForce(o.status)).reduce((a, o) => { const m = this.polMoney(o); return { amt: a.amt + (m.amt || 0), prem: a.prem + (m.prem || 0), hasP: a.hasP || m.prem != null }; }, { amt: 0, prem: 0, hasP: false });
     // g＝在篩選選單裡的分類；name＝短名稱；tip＝說明（滑鼠移上去看）
     const P = {
@@ -115,6 +115,12 @@ Object.assign(App, {
       bmonth: { k: 'bmonth', g: '基本', name: '生日月份', f: p => p.birth && /^\d{4}-\d{2}/.test(p.birth) ? (+p.birth.slice(5, 7)) + ' 月' : '未填生日', sort: [...Array.from({ length: 12 }, (_, i) => (i + 1) + ' 月'), '未填生日'] },
       minor: { k: 'minor', g: '基本', name: '未成年', tip: '以 18 歲為界', f: p => { const a = age(p); return a == null ? '未填生日' : a < 18 ? '未成年' : '成年'; } },
       evt: { k: 'evt', g: '基本', name: '30 天內事件', tip: '生日、加歲、繳費（自動提醒的規則，未逐項核對）', multi: 1, f: p => { const m = evt()[p.id]; return m && m.length ? m : ['無']; } },
+      lastv: { k: 'lastv', g: '拜訪', name: '上次拜訪', tip: '有拜訪記錄用最新一筆；沒有記錄先用保單生效日＋1 年推估（要保人名下最近一張保單）。「以上」是累計的：選「半年以上」也包含一年以上、二年以上', multi: 1, f: p => Model.visitBands(lv(p).date, today), sort: ['未滿一個月', '一個月以上', '三個月以上', '半年以上', '一年以上', '二年以上', '無法推估'] },
+      vsrc: { k: 'vsrc', g: '拜訪', name: '有沒有拜訪記錄', f: p => { const a = p.visits || []; return a.some(Model.isReached) ? '有拜訪記錄' : a.length ? '只有沒連絡到的記錄' : lv(p).src === '推估' ? '沒有記錄（用保單推估）' : '沒有記錄也推估不出來'; }, sort: ['有拜訪記錄', '只有沒連絡到的記錄', '沒有記錄（用保單推估）', '沒有記錄也推估不出來'] },
+      vres: { k: 'vres', g: '拜訪', name: '最近一次的結果', tip: '最新一筆拜訪記錄是連絡上了，還是沒連絡到（找「待再聯絡」的人）', f: p => { const a = Model.visitsOf(p); return a.length ? (Model.isReached(a[0]) ? '已連絡' : '沒連絡到') : '沒有記錄'; }, sort: ['沒連絡到', '已連絡', '沒有記錄'] },
+      vplan: { k: 'vplan', g: '拜訪', name: '預定的拜訪（日曆）', tip: '日曆上還沒完成的「拜訪」排程（含沒連絡到時自動排的再訪）；以最早的一筆為準', f: p => { const t = (this.vplanMap()[p.id] || [])[0], d = t && SD.parse(t.due) ? SD.days(SD.parse(today), SD.parse(t.due)) : null; return d == null ? '沒有預定' : d < 0 ? '已逾期' : d === 0 ? '今天' : d <= 7 ? '7 天內' : '更久之後'; }, sort: ['已逾期', '今天', '7 天內', '更久之後', '沒有預定'] },
+      vcnt: { k: 'vcnt', g: '拜訪', name: '拜訪次數（不含沒連絡到）', f: p => num((p.visits || []).filter(Model.isReached).length, 5), sort: NUM(5) },
+      vtype: { k: 'vtype', g: '拜訪', name: '拜訪方式（曾用過）', multi: 1, f: p => { const a = [...new Set((p.visits || []).filter(Model.isReached).map(v => v.type || '未填'))]; return a.length ? a : ['沒有記錄']; } },
       city: { k: 'city', g: '地點', name: '縣市', f: p => this.geoOf(p).city || '未填地址' },
       area: { k: 'area', g: '地點', name: '縣市區', tip: '第一筆地址', f: p => this.placeOf(p) },
       road: { k: 'road', g: '地點', name: '路名', f: p => { const o = this.geoOf(p); return o.city ? o.city + o.dist + o.road : '未填地址'; } },
@@ -157,9 +163,9 @@ Object.assign(App, {
       insured: ['gender', 'gsrc', 'age', 'grade', 'occ', 'area', 'circle', 'li', 'hasgeo', 'ni', 'kinds', 'pct', 'miss', 'fam'],
       bene: ['stub', 'alsoH', 'gender', 'age', 'area', 'nb', 'pct', 'miss', 'fam'],
     };
-    ['cust', 'holder', 'insured', 'bene'].forEach(k => { byScope[k] = [...byScope[k], 'city', 'bmonth', 'minor', ...(k === 'cust' || k === 'holder' ? ['nact', 'tenure'] : []), ...(k === 'bene' ? ['hasgeo'] : []), 'idst', 'bst', 'note'].filter((x, i, a) => a.indexOf(x) === i); });
+    ['cust', 'holder', 'insured', 'bene'].forEach(k => { byScope[k] = [...byScope[k], 'city', 'bmonth', 'minor', ...(k === 'cust' || k === 'holder' ? ['nact', 'tenure', 'lastv', 'vsrc'] : []), ...(k === 'bene' ? ['hasgeo'] : []), 'idst', 'bst', 'note'].filter((x, i, a) => a.indexOf(x) === i); });
     // 篩選用：所有「人」的項目，依分類排好（不分範圍）
-    byScope.gp = ['gender', 'gsrc', 'age', 'bmonth', 'minor', 'evt', 'city', 'area', 'road', 'li', 'circle', 'hasgeo', 'pct', 'miss', 'idst', 'bst', 'note', 'notemask', 'hasmob', 'hashome', 'haswork', 'hasline', 'hasmail', 'contact', 'src', 'grade', 'occ', 'comp', 'role', 'alsoH', 'nh', 'ni', 'nb', 'nact', 'kinds', 'hamt', 'hprem', 'stub', 'owner', 'fam'];
+    byScope.gp = ['gender', 'gsrc', 'age', 'bmonth', 'minor', 'evt', 'city', 'area', 'road', 'li', 'circle', 'hasgeo', 'pct', 'miss', 'idst', 'bst', 'note', 'notemask', 'hasmob', 'hashome', 'haswork', 'hasline', 'hasmail', 'contact', 'lastv', 'vsrc', 'vcnt', 'vtype', 'vres', 'vplan', 'src', 'grade', 'occ', 'comp', 'role', 'alsoH', 'nh', 'ni', 'nb', 'nact', 'kinds', 'hamt', 'hprem', 'stub', 'owner', 'fam'];
     if (byScope[scope]) return byScope[scope].map(k => P[k]);
     if (scope === 'family') {
       const mem = g => g.members.map(m => D.persons[m.id]).filter(Boolean), lead = g => { const m = g.members.find(x => x.role === '戶長') || g.members[0]; return m ? D.persons[m.id] : null; };
