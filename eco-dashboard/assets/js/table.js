@@ -104,7 +104,7 @@
       return "<tr" + (t.stale ? ' class="stale"' : "") + '><td class="mut">' + (link ? '<a class="ext" href="' + esc(link) + '" title="' + esc(r.gname) + '">' + esc(brief(r.gname)) + "</a>" : esc(brief(r.gname))) + '</td>' +
         '<td class="nm"><button type="button" class="linkish" data-news="' + esc(t.id) + '" data-title="' + esc(t.name) + '" data-yq="' + esc(t.yq || "") + '" title="看新聞">' + esc(t.name) + "</button>" + (t.stale ? ' <span class="badge warn">舊資料</span>' : "") + "</td>" +
         '<td class="r">' + F.num(t.value, t.dec) + (t.kind === "rate" ? "%" : "") + "</td>" + cell(t, t.chg) + cell(t, t.w1) + cell(t, t.m1) +
-        (t.from_high == null ? '<td class="r">—</td>' : '<td class="r ' + F.dir(t.from_high) + '">' + F.sign(t.from_high, 1, "%") + "</td>") +
+        (t.from_high == null ? '<td class="r">—</td>' : '<td class="r ' + F.dir(t.from_high) + '">' + F.sign(t.from_high, 1, "%") + (t.from_high <= -20 ? ' <span class="pill bad" title="自近一年高點下跌 20% 以上，一般稱為熊市">熊市</span>' : t.from_high <= -10 ? ' <span class="pill warn" title="自近一年高點下跌 10% 以上，一般稱為修正">修正</span>' : "") + "</td>") +
         '<td class="r mut">' + (t.date ? F.md(t.date) : "—") + '</td><td class="r hide-s">' + F.spark(t.spark, 64, 22) + "</td></tr>";
     }).join("");
     S.box.querySelector('[data-t="table"]').innerHTML = "<thead><tr>" + th + "</tr></thead><tbody>" + (trs || '<tr><td colspan="' + (COLS.length + 1) + '" class="mut">沒有符合條件的項目。</td></tr>') + "</tbody>";
