@@ -12,13 +12,14 @@
     NAMES.forEach((n, i) => (d[n] = parts[i]));
     /* 新聞與基金是選配：抓不到就當作沒有，不影響其他頁 */
     const opt = (n) => ECO.load("data/site/" + n + ".json").catch(() => null);
-    const more = await Promise.all([opt("news"), opt("funds"), opt("newsfeed"), opt("rates"), opt("chips"), opt("outlook")]);
+    const more = await Promise.all([opt("news"), opt("funds"), opt("newsfeed"), opt("rates"), opt("chips"), opt("outlook"), opt("bankfx")]);
     d.news = more[0];
     d.funds = more[1];
     d.newsfeed = more[2];
     d.rates = more[3];
     d.chips = more[4];
     d.outlook = more[5];
+    d.bankfx = more[6];
     return d;
   }
 
@@ -56,6 +57,7 @@
     ECO.newsfeed.render(d.newsfeed);
     ECO.rates.render(d.rates);
     ECO.chips.render(d.chips, d.outlook);
+    ECO.bankfx.render(d.bankfx);
     status();
     apply();
   }
@@ -80,6 +82,7 @@
     $("range-bar").hidden = !(RANGE_SUBS[tab] || []).includes(sub);
     if (tab === "overview") ECO.overviewSub(sub);
     ECO.chips.show(tab === "overview" && (sub === "all" || sub === "stocks"));
+    ECO.bankfx.show(tab === "overview" && (sub === "all" || sub === "fx"));
     if (tab === "funds") ECO.funds.show(sub);
     document.querySelectorAll("[data-days]").forEach((b) => b.classList.toggle("on", +b.dataset.days === ECO.charts.days()));
     requestAnimationFrame(() => ECO.charts.resize());

@@ -438,3 +438,52 @@ span.ntag { cursor: default; }
 @media (max-width: 860px) { .ogrid { grid-template-columns: minmax(0, 1fr); } .crow.big { font-size: 18px; } .crow.big b { font-size: 22px; } }
 #chips-wrap[hidden]{display:none}
 .pill.warn { background: rgba(214,137,16,.16); color: #b26a00; }
+
+/* ---- 表格頁：手機版改成「名稱／走勢／最新／績效」緊湊列表（桌機維持表格） ---- */
+.tmob, .tsub, .only-m, .tgrp { display: none; }
+@media (min-width: 641px) { .only-d { display: inline; } }
+.otable td.c-spk { padding-top: 3px; padding-bottom: 3px; }
+@media (max-width: 640px) {
+  .only-d { display: none; } .only-m { display: inline; }
+  .tmob { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .tmob .seg button { padding: 5px 11px; white-space: nowrap; }
+  .tmob select { flex: 1 1 110px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); padding: 5px 8px; font: inherit; font-size: 13.5px; }
+  .tmob [data-t="more"] { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 5px 12px; font-size: 13.5px; font-weight: 600; color: var(--ink); }
+  .tmob [data-t="more"][aria-expanded="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .tfilters .tmore { display: none; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+  #ov-table.tshow .tfilters .tmore { display: flex; }
+  .tfilters input[type="search"] { flex: 1 1 100%; }
+  .tchips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .tchips button { flex: none; white-space: nowrap; }
+  .tablewrap { overflow-x: visible; }
+  .otable, .otable tbody { display: block; width: 100%; }
+  .otable thead { display: none; }
+  .otable tr { display: grid; grid-template-columns: minmax(0, 1fr) 58px 76px 72px; grid-template-areas: "nm spk val perf"; align-items: center; column-gap: 8px; padding: 7px 4px; border-bottom: 1px solid var(--line); }
+  .otable td { display: none; padding: 0; border: 0; white-space: normal; }
+  .otable td.c-nm { display: block; grid-area: nm; min-width: 0; line-height: 1.25; }
+  .otable td.c-nm .linkish { display: block; max-width: 100%; text-align: left; font-size: 14px; overflow-wrap: anywhere; }
+  .otable td.c-nm .tsub { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+  .otable td.c-spk { display: block; grid-area: spk; justify-self: center; }
+  .otable td.c-spk svg { width: 58px; height: 22px; display: block; }
+  .otable td.c-val { display: block; grid-area: val; text-align: right; font-weight: 700; font-size: 14.5px; }
+  .otable[data-perf="chg"] td.c-chg, .otable[data-perf="w1"] td.c-w1, .otable[data-perf="m1"] td.c-m1, .otable[data-perf="from_high"] td.c-from_high {
+    display: block; grid-area: perf; text-align: right; font-weight: 700; font-size: 13.5px; padding: 4px 6px; border-radius: 6px; }
+  .otable td.hup.hv1 { background: rgba(209,52,44,.10); } .otable td.hup.hv2 { background: rgba(209,52,44,.20); } .otable td.hup.hv3 { background: rgba(209,52,44,.32); }
+  .otable td.hdn.hv1 { background: rgba(20,128,74,.10); } .otable td.hdn.hv2 { background: rgba(20,128,74,.20); } .otable td.hdn.hv3 { background: rgba(20,128,74,.32); }
+  .otable td.c-from_high .pill { display: block; width: fit-content; margin: 2px 0 0 auto; font-size: 10.5px; padding: 0 6px; }
+  .otable tr.stale td.c-nm .linkish, .otable tr.stale td.c-val { color: var(--muted); }
+  .otable tr.tgrp { display: block; padding: 6px 4px 3px; border-bottom: 0; background: var(--bg); }
+  .otable tr.tgrp td { display: block; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .otable td[colspan] { display: block; grid-column: 1 / -1; }
+}
+
+/* ---- 銀行牌告匯率（換外幣＝賣出價） ---- */
+#bankfx-wrap { margin: 16px 0; } #bankfx-wrap[hidden] { display: none; }
+.bankfx h2 .cnote { font-size: 12px; font-weight: 400; margin-left: 6px; }
+.bgrid { display: grid; grid-template-columns: minmax(70px, .8fr) 1fr 1fr; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.bgrid.bhead { border-top: 0; font-size: 12.5px; color: var(--muted); font-weight: 600; padding-bottom: 4px; }
+.bgrid .r { text-align: right; } .bhead small { font-weight: 400; }
+.bn { display: flex; flex-direction: column; line-height: 1.25; } .bn span { font-size: 11.5px; }
+.bc { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.bc b { font-size: 17px; } .bbuy, .bgap { font-size: 11.5px; color: var(--muted); }
+@media (max-width: 380px) { .bc b { font-size: 15.5px; } .bgrid { gap: 4px; } }
