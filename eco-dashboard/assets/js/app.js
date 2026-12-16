@@ -2,7 +2,7 @@
 (function () {
   const F = ECO.fmt, esc = F.esc, $ = (id) => document.getElementById(id);
   const NAMES = ["meta", "overview", "trends", "macro", "lights", "calendar"];
-  const PAGES = { overview: ["all", "stocks", "fx", "rates", "cmd", "funds"], news: ["all"], cal: ["all"], table: ["all"], trends: ["stocks", "fx", "rates", "risk", "cmd", "macro"], funds: ["nanshan", "tlife", "common"] };
+  const PAGES = { overview: ["all", "stocks", "fx", "rates", "cmd", "funds"], news: ["all"], cal: ["all"], table: ["all"], trends: ["stocks", "fx", "rates", "risk", "cmd", "macro"], funds: ["nanshan", "tlife", "common"], local: ["all"] };
   const RANGE_SUBS = { trends: ["stocks", "fx", "rates", "risk", "cmd"], funds: [] };
   let data = null, genKey = null, cur = { tab: "overview", sub: "all" };
 
@@ -12,7 +12,7 @@
     NAMES.forEach((n, i) => (d[n] = parts[i]));
     /* 新聞與基金是選配：抓不到就當作沒有，不影響其他頁 */
     const opt = (n) => ECO.load("data/site/" + n + ".json").catch(() => null);
-    const more = await Promise.all([opt("news"), opt("funds"), opt("newsfeed"), opt("rates"), opt("chips"), opt("outlook"), opt("bankfx")]);
+    const more = await Promise.all([opt("news"), opt("funds"), opt("newsfeed"), opt("rates"), opt("chips"), opt("outlook"), opt("bankfx"), opt("weather"), opt("poi/index")]);
     d.news = more[0];
     d.funds = more[1];
     d.newsfeed = more[2];
@@ -20,6 +20,8 @@
     d.chips = more[4];
     d.outlook = more[5];
     d.bankfx = more[6];
+    d.weather = more[7];
+    d.poi = more[8];
     return d;
   }
 
@@ -58,6 +60,7 @@
     ECO.rates.render(d.rates);
     ECO.chips.render(d.chips, d.outlook);
     ECO.bankfx.render(d.bankfx);
+    ECO.local.render(d.weather, d.poi, d.meta);
     status();
     apply();
   }
@@ -146,7 +149,7 @@
     } catch (e) { /* 網路暫時不通就維持現狀 */ }
   }
   setInterval(poll, 5 * 60 * 1000);
-  setInterval(status, 60 * 1000);
+  setInterval(() => { status(); if (data && cur.tab === "local") ECO.local.refresh(); }, 60 * 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
 
   boot();

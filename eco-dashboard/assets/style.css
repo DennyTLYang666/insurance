@@ -491,3 +491,28 @@ span.ntag { cursor: default; }
 .bc.best b { color: var(--down); }
 .bankfx.b3 .bc b { font-size: 15.5px; }
 @media (max-width: 380px) { .bankfx.b3 .bc b { font-size: 14px; } .bankfx.b3 .bgrid { gap: 3px; } }
+
+/* ---------- 在地（天氣、地圖機能、經紀業名冊） ---------- */
+#local .block + .two, #local .block + .block { margin-top: 16px; }
+.lc-time { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); }
+.lc-time.stale, .lc-dl dd.stale { color: var(--mood4); font-weight: 600; }
+.lc-dl dd.warn { color: var(--warn); }
+.badge.bad { color: var(--mood4); border-color: var(--mood4); background: transparent; }
+.lc-days { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.lc-days button { min-height: 44px; min-width: 64px; }
+.lc-days small { font-size: 11px; color: inherit; opacity: .75; }
+.lc-wx, .lc-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.lc-stats { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.lc-card { min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); display: flex; flex-direction: column; gap: 3px; }
+.lc-card.wet { border-color: var(--c1); box-shadow: inset 3px 0 0 var(--c1); }
+.lc-row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; min-width: 0; font-size: 13px; }
+.lc-row > * { min-width: 0; overflow-wrap: anywhere; }
+.lc-row.mut { font-size: 12px; }
+.lc-t { font-variant-numeric: tabular-nums; }
+.lc-card.wet .lc-pop { color: var(--c1); font-weight: 600; }
+.lc-dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 4px 0 0; font-size: 13px; }
+.lc-dl dt { color: var(--muted); }
+.lc-dl dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.lc-inline { max-width: 320px; }
+@media (max-width: 400px) { .lc-wx { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lc-days button { min-width: 0; flex: 1 1 calc(25% - 6px); padding: 4px 2px; } }
+.seg.lc-days { border-radius: 14px; }
