@@ -480,10 +480,14 @@ span.ntag { cursor: default; }
 /* ---- 銀行牌告匯率（換外幣＝賣出價） ---- */
 #bankfx-wrap { margin: 16px 0; } #bankfx-wrap[hidden] { display: none; }
 .bankfx h2 .cnote { font-size: 12px; font-weight: 400; margin-left: 6px; }
-.bgrid { display: grid; grid-template-columns: minmax(70px, .8fr) 1fr 1fr; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.bgrid { display: grid; grid-template-columns: minmax(64px, .7fr) 1fr 1fr; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
 .bgrid.bhead { border-top: 0; font-size: 12.5px; color: var(--muted); font-weight: 600; padding-bottom: 4px; }
 .bgrid .r { text-align: right; } .bhead small { font-weight: 400; }
 .bn { display: flex; flex-direction: column; line-height: 1.25; } .bn span { font-size: 11.5px; }
 .bc { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .bc b { font-size: 17px; } .bbuy, .bgap { font-size: 11.5px; color: var(--muted); }
 @media (max-width: 380px) { .bc b { font-size: 15.5px; } .bgrid { gap: 4px; } }
+.bankfx.b3 .bgrid { grid-template-columns: minmax(58px, .6fr) 1fr 1fr 1fr; }
+.bc.best b { color: var(--down); }
+.bankfx.b3 .bc b { font-size: 15.5px; }
+@media (max-width: 380px) { .bankfx.b3 .bc b { font-size: 14px; } .bankfx.b3 .bgrid { gap: 3px; } }
