@@ -1,12 +1,10 @@
 /* 「在地」頁（給 CRM 跑業務看的在地資料狀態）：
-   天氣（weather.json：各區 7 天，選日期看各區）、地圖機能資料狀態（poi/index.json：格數、筆數、最舊／最新抓取日）、
-   不動產經紀業名冊狀態（meta.json 的 sources.brokers，不載入整份名冊）。
+   天氣（weather.json：各區 7 天，選日期看各區）、地圖機能資料狀態（poi/index.json：格數、筆數、最舊／最新抓取日）。
    每份資料都標資料時間；過期標紅。資料缺就顯示「沒有資料」，不影響其他頁。 */
 (function () {
   const F = ECO.fmt, esc = F.esc;
   const H = 3600 * 1000, D = 24 * H;
   const WX_STALE = 24 * H;          // 天氣每次更新都抓；超過 1 天沒更新＝過期
-  const BROKER_STALE = 14 * D;      // 名冊每 7 天抓一次；超過 14 天＝過期
   let doc = { weather: null, poi: null, meta: null }, day = null;
 
   const ymd = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
@@ -84,26 +82,11 @@
     return h;
   }
 
-  /* ---------- 經紀業名冊 ---------- */
-  function brokers(meta) {
-    const b = meta && meta.sources && meta.sources.brokers;
-    let h = "<h2>不動產經紀業名冊 <span class=\"mut sm\">桃園市，每 7 天更新</span></h2>";
-    if (!b || !b.updated) return h + empty("還沒有名冊資料。");
-    h += stamp("資料時間", b.updated, BROKER_STALE);
-    if (b.count != null) {
-      h += '<dl class="lc-dl lc-inline"><dt>經紀業</dt><dd><b>' + n(b.count) + "</b> 家</dd><dt>分處所</dt><dd>" + n(b.branches) + " 處</dd>" +
-        "<dt>分處所有座標</dt><dd>" + n(b.branches_geo) + " 處</dd></dl>";
-    }
-    if (b.ok === false) h += '<p class="lc-time stale">上次更新失敗：' + esc(b.error || "") + "（沿用上一版）</p>";
-    h += '<p class="note">來源：政府資料開放平臺（桃園市政府、內政部）。只顯示狀態，名冊內容在 CRM 看。</p>';
-    return h;
-  }
-
   function draw() {
     const root = document.getElementById("local");
     if (!root) return;
     root.innerHTML = '<section class="block" id="lc-weather">' + weather(doc.weather) + "</section>" +
-      '<div class="two"><section class="block">' + poi(doc.poi, doc.meta) + '</section><section class="block">' + brokers(doc.meta) + "</section></div>";
+      '<section class="block">' + poi(doc.poi, doc.meta) + "</section>";
   }
 
   document.addEventListener("click", (e) => {
