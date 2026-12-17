@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>文件目錄</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.6 system-ui,-apple-system,"Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif;background:#f4f6f8;color:#1d2733}
+header{background:#fff;border-bottom:1px solid #dde3ea;padding:12px 16px}
+h1{font-size:20px;margin:0}
+.sub{color:#5f6b78;font-size:13px}
+main{max-width:1100px;margin:0 auto;padding:12px 16px 40px}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;background:#fff;border:1px solid #dde3ea;border-radius:10px;padding:12px}
+.filters label{display:flex;flex-direction:column;font-size:13px;color:#5f6b78;min-width:0}
+.filters .q{grid-column:1/-1}
+input,select,button{font:inherit;min-height:44px;padding:8px 10px;border:1px solid #c8d0d8;border-radius:8px;background:#fff;color:inherit;width:100%;min-width:0}
+button{cursor:pointer;background:#eef3fb;border-color:#b9c9e6}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+.bar button{width:auto}
+h2{font-size:15px;margin:18px 0 6px;color:#2a4d7a;overflow-wrap:anywhere}
+.doc{background:#fff;border:1px solid #dde3ea;border-radius:10px;padding:10px 12px;margin:6px 0;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.doc .t{font-weight:600;flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.doc .m{flex:1 1 220px;min-width:0;color:#5f6b78;font-size:13px;overflow-wrap:anywhere}
+.doc .f{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px}
+.doc a{display:inline-flex;align-items:center;min-height:44px;padding:4px 12px;border-radius:8px;background:#eef3fb;color:#1f5bb8;text-decoration:none;overflow-wrap:anywhere;max-width:100%}
+.tag{display:inline-block;background:#f0f2f5;border-radius:10px;padding:0 8px;margin-right:4px;font-size:12px;color:#44505c}
+.off{opacity:.65}
+.empty{padding:24px;text-align:center;color:#5f6b78}
+</style>
+</head>
+<body>
+<header><h1>📄 文件目錄</h1><div class="sub" id="meta"></div></header>
+<main>
+<div class="filters" role="search">
+  <label class="q">搜尋<input id="q" type="search" placeholder="名稱、標籤、類型、版本、檔名" autocomplete="off"></label>
+  <label>目錄<select id="dir"></select></label>
+  <label>類型<select id="type"></select></label>
+  <label>檔案格式<select id="kind"></select></label>
+  <label>更新日期（起）<input id="from" type="date"></label>
+  <label>更新日期（迄）<input id="to" type="date"></label>
+</div>
+<div class="bar"><span id="count" class="sub" aria-live="polite"></span><button type="button" id="clear">清除篩選</button></div>
+<div id="list"></div>
+</main>
+<script>
+var DATA = {"at":"2026-12-17 19:11","docs":[{"name":"健康告知書 健告","domain":"保險","type":"告知書","version":"2026.12","tags":["健告"],"date":"2026-12-11","approved":false,"off":false,"folder":"保險/告知書","files":[{"path":"保險/告知書/健康告知書 健告 2026.12.pdf","kind":"PDF","size":223300}]},{"name":"A","domain":"保險","type":"契約變更書","version":"v1","tags":[],"date":"2026-12-11","approved":false,"off":false,"folder":"保險/契約變更書","files":[]},{"name":"保險契約內容變更申請書 繁式契變（繁式）","domain":"保險","type":"契約變更書","version":"2026.12","tags":["契變"],"date":"2026-12-11","approved":false,"off":false,"folder":"保險/契約變更書","files":[{"path":"保險/契約變更書/保險契約內容變更申請書 繁式契變（繁式） 2026.12.pdf","kind":"PDF","size":375755}]},{"name":"新契約要保書內容變更申請書 新契約契變","domain":"保險","type":"契約變更書","version":"2026.12","tags":["契變","新契約"],"date":"2026-12-11","approved":false,"off":false,"folder":"保險/契約變更書","files":[{"path":"保險/契約變更書/新契約要保書內容變更申請書 新契約契變 2026.12.pdf","kind":"PDF","size":174519}]},{"name":"行動保全 OTP 保服 契變","domain":"保險","type":"契約變更書","version":"114/09/23","tags":["契變","保全"],"date":"2026-12-11","approved":false,"off":false,"folder":"保險/契約變更書","files":[{"path":"保險/契約變更書/行動保全 OTP 保服 契變 114 09 23.pdf","kind":"PDF","size":147075}]},{"name":"信用卡授權書","domain":"保險","type":"授權書","version":"115/04/09","tags":["信用卡","支付"],"date":"2026-12-11","approved":false,"off":false,"folder":"保險/授權書","files":[{"path":"保險/授權書/信用卡授權書 115 04 09.pdf","kind":"PDF","size":220755}]},{"name":"轉帳授權書","domain":"保險","type":"授權書","version":"115/04/13","tags":["轉帳","支付"],"date":"2026-12-11","approved":false,"off":false,"folder":"保險/授權書","files":[{"path":"保險/授權書/轉帳授權書 115 04 13.pdf","kind":"PDF","size":576534}]},{"name":"匯款給付約定書","domain":"保險","type":"約定書","version":"","tags":["匯款","支付"],"date":"2026-12-11","approved":false,"off":false,"folder":"保險/約定書","files":[{"path":"保險/約定書/匯款給付約定書.pdf","kind":"PDF","size":148430}]},{"name":"行動投保 CALL卡 IPAD 同意書","domain":"保險","type":"要保／同意書","version":"2026/03/27","tags":["信用卡","投保","CALL卡","行動"],"date":"2026-12-11","approved":false,"off":false,"folder":"保險/要保／同意書","files":[{"path":"保險/要保／同意書/行動投保 CALL卡 IPAD 同意書 2026 03 27.pdf","kind":"PDF","size":180211}]}]};
+(function () {
+  var D = DATA || { docs: [] }, docs = D.docs || [];
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function href(p) { return p.split('/').map(encodeURIComponent).join('/'); }
+  function size(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+  function uniq(a) { return a.filter(function (x, i) { return x && a.indexOf(x) === i; }).sort(function (a, b) { return a.localeCompare(b, 'zh-Hant'); }); }
+  function fill(sel, label, opts) {
+    sel.appendChild(new Option('全部' + label, ''));
+    opts.forEach(function (o) { var v = Array.isArray(o) ? o : [o, o]; sel.appendChild(new Option(v[1], v[0])); });
+  }
+  var dirs = [];
+  uniq(docs.map(function (d) { return d.domain; })).forEach(function (dm) {
+    dirs.push([dm + '/', dm]);
+    uniq(docs.filter(function (d) { return d.domain === dm; }).map(function (d) { return d.folder; })).forEach(function (f) { dirs.push([f, '　' + f.replace('/', ' › ')]); });
+  });
+  fill($('dir'), '目錄', dirs);
+  fill($('type'), '類型', uniq(docs.map(function (d) { return d.type; })));
+  var kinds = [];
+  docs.forEach(function (d) { (d.files || []).forEach(function (f) { kinds.push(f.kind); }); if (d.link) kinds.push('外部連結'); });
+  fill($('kind'), '格式', uniq(kinds));
+  $('meta').textContent = '共 ' + docs.length + ' 份・匯出時間 ' + (D.at || '');
+  var P = new URLSearchParams(location.hash.slice(1));
+  ['q', 'dir', 'type', 'kind', 'from', 'to'].forEach(function (k) { if (P.get(k)) $(k).value = P.get(k); });
+  function draw() {
+    var q = $('q').value.trim().toLowerCase(), dir = $('dir').value, ty = $('type').value, kd = $('kind').value, fr = $('from').value, to = $('to').value;
+    var hit = docs.filter(function (d) {
+      var files = d.files || [];
+      var text = [d.name, d.domain, d.type, d.version, d.folder].concat(d.tags || [], files.map(function (f) { return f.path; })).join(' ').toLowerCase();
+      if (q && q.split(/\s+/).some(function (w) { return text.indexOf(w) < 0; })) return false;
+      if (dir && !(dir.slice(-1) === '/' ? d.folder.indexOf(dir) === 0 : d.folder === dir)) return false;
+      if (ty && d.type !== ty) return false;
+      if (kd && !(kd === '外部連結' ? d.link : files.some(function (f) { return f.kind === kd; }))) return false;
+      if (fr && !(d.date && d.date >= fr)) return false;
+      if (to && !(d.date && d.date <= to)) return false;
+      return true;
+    });
+    $('count').textContent = '符合 ' + hit.length + ' / ' + docs.length + ' 份';
+    var list = $('list'); list.textContent = '';
+    if (!hit.length) { list.appendChild(el('div', 'empty', '沒有符合的文件，可以放寬篩選條件。')); keep(); return; }
+    var last = null;
+    hit.forEach(function (d) {
+      if (d.folder !== last) { last = d.folder; list.appendChild(el('h2', '', '📁 ' + d.folder.replace('/', ' › '))); }
+      var row = el('div', 'doc' + (d.off ? ' off' : ''));
+      row.appendChild(el('div', 't', d.name + (d.version ? '（' + d.version + '）' : '')));
+      var m = el('div', 'm', [d.type, d.date ? '更新 ' + d.date : '', d.approved ? '✔ 公司核可' : '', d.off ? '停用' : ''].filter(Boolean).join('・') + ' ');
+      (d.tags || []).forEach(function (t) { m.appendChild(el('span', 'tag', '#' + t)); });
+      row.appendChild(m);
+      var f = el('div', 'f');
+      (d.files || []).forEach(function (x) {
+        var a = el('a', '', '📎 ' + x.kind + '・' + size(x.size)); a.href = href(x.path); a.target = '_blank'; a.rel = 'noopener'; a.title = x.path; f.appendChild(a);
+      });
+      if (d.link && /^https?:\/\//.test(d.link)) { var a = el('a', '', '🔗 官方表單'); a.href = d.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; f.appendChild(a); }
+      if (f.childNodes.length) row.appendChild(f);
+      list.appendChild(row);
+    });
+    keep();
+  }
+  function keep() {   // 篩選條件記在網址 #（可分享、重新整理保留）；不支援的環境略過，不影響畫面
+    var st = {}; ['q', 'dir', 'type', 'kind', 'from', 'to'].forEach(function (k) { if ($(k).value) st[k] = $(k).value; });
+    var h = new URLSearchParams(st).toString();
+    try { if (h !== location.hash.slice(1)) history.replaceState(null, '', h ? '#' + h : location.href.split('#')[0]); } catch (e) { /* data: 網址等 */ }
+  }
+  ['q', 'dir', 'type', 'kind', 'from', 'to'].forEach(function (k) { $(k).addEventListener('input', draw); $(k).addEventListener('change', draw); });
+  $('clear').addEventListener('click', function () { ['q', 'dir', 'type', 'kind', 'from', 'to'].forEach(function (k) { $(k).value = ''; }); draw(); });
+  draw();
+})();
+</script>
+</body>
+</html>
