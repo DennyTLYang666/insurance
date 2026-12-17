@@ -515,3 +515,22 @@ span.ntag { cursor: default; }
 .lc-dl dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 400px) { .lc-wx { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lc-days button { min-width: 0; flex: 1 1 calc(25% - 6px); padding: 4px 2px; } }
 .seg.lc-days { border-radius: 14px; }
+/* 在地・天氣：前一天較暗、紫外線分級、趨勢 */
+.lc-days button.past { opacity: .5; }
+.lc-days button.past.on { opacity: .75; }
+.lc-card.past { opacity: .55; filter: grayscale(.4); }
+.lc-pastnote { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+.uvb { display: inline-block; font-size: 11px; line-height: 1.5; padding: 0 5px; border-radius: 6px; color: #fff; font-weight: 600; }
+.uvb.uv0 { background: #2f9e44; } .uvb.uv1 { background: #d4a106; } .uvb.uv2 { background: #e8590c; } .uvb.uv3 { background: #c92a2a; } .uvb.uv4 { background: #7b2cbf; }
+.lc-trendhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 18px 0 6px; }
+.lc-trendhead h3 { margin: 0; font-size: 15px; }
+.lc-trendhead select { font: inherit; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
+.lc-chart { position: relative; height: 230px; }
+.lc-tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 8px; }
+.lc-trend { border-collapse: collapse; font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lc-trend th, .lc-trend td { padding: 4px 8px; text-align: center; border-bottom: 1px solid var(--line); }
+.lc-trend tbody th { text-align: left; color: var(--muted); font-weight: 500; position: sticky; left: 0; background: var(--card); }
+.lc-trend small { display: block; font-size: 10.5px; color: var(--muted); }
+.lc-trend .past { opacity: .5; }
+.lc-wx .lc-row { flex-wrap: wrap; row-gap: 0; }
+.lc-wx .lc-row > * { white-space: nowrap; }
