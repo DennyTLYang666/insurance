@@ -1,0 +1,26 @@
+name: Deploy Schedule
+on:
+  push:
+    paths:
+      - 'index.html'
+      - '.github/workflows/deploy-schedule.yml'
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+    name: Deploy to Cloudflare Pages
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Prepare deployment
+        run: |
+          mkdir -p dist
+          cp schedule/index.html dist/index.html
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=schedule
