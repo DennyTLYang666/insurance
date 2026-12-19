@@ -141,6 +141,7 @@
       return '<div class="lc-card"><div class="lc-row"><b>' + esc(r.name) + '</b><span class="mut">' + n(r.tiles) + " 格</span></div>" +
         '<dl class="lc-dl">' +
         "<dt>機能點</dt><dd><b>" + n(r.pois) + "</b> 筆</dd>" +
+        (r.extra ? "<dt>其中補充餐飲</dt><dd>" + n(r.extra) + " 筆</dd>" : "") +
         "<dt>已抓格子</dt><dd>" + n(r.done) + "（有資料 " + n(r.with_data) + "）</dd>" +
         "<dt>還沒抓過</dt><dd" + (r.pending ? ' class="warn"' : "") + ">" + n(r.pending) + " 格</dd>" +
         "<dt>過期（>" + maxAge + " 天）</dt><dd" + (r.expired ? ' class="stale"' : "") + ">" + n(r.expired) + " 格</dd>" +
@@ -150,6 +151,7 @@
     if (ms && ms.ok === false) h += '<p class="lc-time stale">上次補抓有失敗：' + esc(ms.error || "") + "（失敗的格子沿用舊資料，下次再補）</p>";
     h += '<p class="note">每格 ' + maxAge + " 天內抓過就不重抓，每次日更最多補 20 格；還沒抓過的地方顯示「沒有機能資料」。" +
       "OSM 在台灣的小店收錄不完整：<b>沒有資料是「未收錄」，不是「附近沒有」</b>。" +
+      "補充餐飲來自交通部觀光署觀光資訊資料庫與衛福部食藥署食品業者登錄（政府資料開放授權，每月重做，已和 OSM 去重）。" +
       '地圖資料 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>（ODbL）。</p>';
     return h;
   }
